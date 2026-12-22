@@ -48,6 +48,9 @@ vllm-contribution-console/
 │  ├─ claim-process.md           # 贡献流程方法论 v2.1：Gate 0–14 + PR-0–PR-13 + RV-0–RV-11（应用实时解析）
 │  ├─ templates/                 # 7 个沟通/PR/Review 模板 + 9 个理解笔记模板
 │  └─ README.md
+├─ center控制.bat                # Windows 一键控制：启动 / 停止 / 重启 / 状态 / 打开浏览器
+├─ start.ps1                     # 构建前端并启动服务（PowerShell）
+├─ dev.ps1                       # 后端热重载 + Vite 开发服务器
 └─ README.md
 ```
 
@@ -109,6 +112,24 @@ npm run dev
 ```
 
 Vite 默认运行在 <http://127.0.0.1:5173>，并把 `/api` 代理到 `http://127.0.0.1:8000`。
+
+### 3. 一键控制脚本（Windows：`center控制.bat`）
+
+根目录的 `center控制.bat` 提供启动、停止、重启、状态与打开浏览器功能（文件编码为 GBK + CRLF，适配中文 Windows 的 cmd）：
+
+```powershell
+.\center控制.bat            # 交互菜单：启动 / 停止 / 重启 / 状态 / 打开浏览器 / 退出
+.\center控制.bat start      # 后台启动服务；缺少 frontend/dist 时会先自动构建前端
+.\center控制.bat stop       # 停止由脚本启动的服务并清理 PID 文件
+.\center控制.bat restart    # 重启服务
+.\center控制.bat status     # 查看运行状态与 PID
+.\center控制.bat open       # 在默认浏览器打开 http://127.0.0.1:8000
+```
+
+- 也可以直接在资源管理器中双击 `center控制.bat` 打开交互菜单。
+- 服务以隐藏窗口在后台运行，日志写入 `backend/data/server.out.log` 与 `server.err.log`，PID 记录在 `backend/data/center.pid`（均位于被 `.gitignore` 忽略的 `backend/data/`）。
+- 启动后会等待 `/api/health` 返回 200 再报告成功；若 8000 端口被其他程序占用，会提示对应 PID 并拒绝启动，不会误杀非本脚本管理的进程。
+- 提示：脚本通过后台进程启动服务，建议在普通终端或双击运行；如果把它接入管道并等待命令退出（例如 `.\center控制.bat start | Out-File log.txt`），后台服务会持有管道句柄，可能让管道保持不关闭。
 
 ## 配置
 
