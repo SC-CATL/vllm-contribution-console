@@ -159,6 +159,38 @@ def test_templates_missing_directory_returns_empty(empty_workspace: Path) -> Non
 # ── StateStore / DraftService / GateService ─────────────────────────────
 
 
+def test_settings_workspace_resolution(
+    monkeypatch, tmp_path: Path, synthetic_workspace: Path
+) -> None:
+    from app.core import config
+
+    monkeypatch.delenv("VC_WORKSPACE", raising=False)
+
+    # Missing home workspace falls back to the bundled workspace.
+    monkeypatch.setattr(config, "DEFAULT_WORKSPACE", tmp_path / "missing-default")
+    monkeypatch.setattr(config, "BUNDLED_WORKSPACE", synthetic_workspace)
+    settings = config.Settings.from_env(data_dir=tmp_path / "d1")
+    assert settings.workspace == synthetic_workspace.resolve()
+
+    # Existing home workspace wins over the bundled one.
+    monkeypatch.setattr(config, "DEFAULT_WORKSPACE", synthetic_workspace)
+    settings = config.Settings.from_env(data_dir=tmp_path / "d2")
+    assert settings.workspace == synthetic_workspace.resolve()
+
+    # VC_WORKSPACE wins over both.
+    env_ws = tmp_path / "env-ws"
+    env_ws.mkdir()
+    monkeypatch.setenv("VC_WORKSPACE", str(env_ws))
+    settings = config.Settings.from_env(data_dir=tmp_path / "d3")
+    assert settings.workspace == env_ws.resolve()
+
+    # Explicit argument wins over everything and data_dir is created.
+    settings = config.Settings.from_env(workspace=synthetic_workspace, data_dir=tmp_path / "nested" / "d4")
+    assert settings.workspace == synthetic_workspace.resolve()
+    assert settings.data_dir.is_dir()
+    assert settings.db_path == (tmp_path / "nested" / "d4" / "console.db").resolve()
+
+
 def make_store(tmp_path: Path) -> StateStore:
     return StateStore(tmp_path / "data" / "console.db")
 
