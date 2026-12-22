@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 
 from app.main import FRONTEND_DIST
 
@@ -100,9 +101,16 @@ def test_claim_file_endpoint_and_traversal_protection(client) -> None:
     assert payload["content"] == "Hello from the claim comment."
     assert len(payload["sha256"]) == 64
 
-    for bad in ("../README.md", "../../claim-process.md", "..\\..\\claim-process.md"):
+    for bad in ("../README.md", "../../claim-process.md"):
         blocked = client.get("/api/claims/74917/file", params={"path": bad})
         assert blocked.status_code == 400, bad
+    # Backslash is only a path separator on Windows; on POSIX the literal
+    # filename stays inside the claim directory and is simply not found.
+    backslash = client.get(
+        "/api/claims/74917/file", params={"path": "..\\..\\claim-process.md"}
+    )
+    assert backslash.status_code == (400 if os.name == "nt" else 404)
+    assert "红线" not in backslash.text
 
     assert (
         client.get("/api/claims/74917/file", params={"path": "missing.md"}).status_code

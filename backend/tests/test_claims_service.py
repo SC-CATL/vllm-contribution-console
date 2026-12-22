@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 import pytest
@@ -166,9 +167,17 @@ def test_read_file_returns_content_hash_and_bom(synthetic_workspace: Path, tmp_p
 
 def test_read_file_blocks_escape_and_missing(synthetic_workspace: Path, tmp_path: Path) -> None:
     service = make_service(synthetic_workspace, tmp_path)
-    for bad in ("../README.md", "../../claim-process.md", "..\\..\\claim-process.md"):
+    for bad in ("../README.md", "../../claim-process.md"):
         with pytest.raises(ValueError):
             service.read_file("74917", bad)
+    if os.name == "nt":
+        with pytest.raises(ValueError):
+            service.read_file("74917", "..\\..\\claim-process.md")
+    else:
+        # On POSIX a backslash is not a path separator; the path stays inside
+        # the claim directory and therefore cannot escape (it simply misses).
+        with pytest.raises(FileNotFoundError):
+            service.read_file("74917", "..\\..\\claim-process.md")
     with pytest.raises(ValueError):
         service.read_file("74917", str(synthetic_workspace / "claim-process.md"))
     with pytest.raises(ValueError):

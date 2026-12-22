@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -40,10 +41,17 @@ def test_repository_reads_utf8_with_bom_and_returns_defaults(
 def test_repository_blocks_path_traversal(synthetic_workspace: Path) -> None:
     repo = WorkspaceRepository(synthetic_workspace)
     (synthetic_workspace.parent / "outside.txt").write_text("secret", encoding="utf-8")
-    for bad in ("../outside.txt", "claims/../../outside.txt", "..\\outside.txt"):
+    for bad in ("../outside.txt", "claims/../../outside.txt"):
         with pytest.raises(ValueError):
             repo.resolve(bad)
         assert repo.exists(bad) is False
+    if os.name == "nt":
+        with pytest.raises(ValueError):
+            repo.resolve("..\\outside.txt")
+    else:
+        # On POSIX a backslash is a literal filename character, not a
+        # separator; the path stays inside the workspace and does not exist.
+        assert repo.exists("..\\outside.txt") is False
     with pytest.raises(ValueError):
         repo.resolve(synthetic_workspace / "claim-process.md")
 
