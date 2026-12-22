@@ -1,0 +1,288 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from app.application.draft_service import (
+    DraftNotFoundError,
+    DraftService,
+    InvalidDecisionError,
+)
+from app.application.gate_service import GateService, InvalidGateError
+from app.application.language_service import LanguageService
+from app.application.methodology_service import MethodologyService
+from app.application.template_service import TemplateService
+from app.infrastructure.state_store import StateStore
+from app.infrastructure.workspace_repository import WorkspaceRepository
+
+
+# ── WorkspaceRepository ─────────────────────────────────────────────────
+
+
+def test_repository_reads_utf8_with_bom_and_returns_defaults(
+    synthetic_workspace: Path,
+) -> None:
+    repo = WorkspaceRepository(synthetic_workspace)
+    text = repo.read_text("claim-process.md")
+    assert text.startswith("# 合成贡献流程")
+
+    assert repo.read_text("does-not-exist.md", default="fallback") == "fallback"
+    with pytest.raises(FileNotFoundError):
+        repo.read_text("does-not-exist.md")
+
+    assert repo.read_json("missing.json", default={"x": 1}) == {"x": 1}
+    (synthetic_workspace / "broken.json").write_text("{not json", encoding="utf-8")
+    assert repo.read_json("broken.json", default=None) is None
+
+
+def test_repository_blocks_path_traversal(synthetic_workspace: Path) -> None:
+    repo = WorkspaceRepository(synthetic_workspace)
+    (synthetic_workspace.parent / "outside.txt").write_text("secret", encoding="utf-8")
+    for bad in ("../outside.txt", "claims/../../outside.txt", "..\\outside.txt"):
+        with pytest.raises(ValueError):
+            repo.resolve(bad)
+        assert repo.exists(bad) is False
+    with pytest.raises(ValueError):
+        repo.resolve(synthetic_workspace / "claim-process.md")
+
+
+def test_repository_lists_claim_dirs_and_templates(synthetic_workspace: Path) -> None:
+    repo = WorkspaceRepository(synthetic_workspace)
+    assert [p.name for p in repo.claim_dirs()] == ["74917"]
+
+    (synthetic_workspace / "claims" / "not-a-claim").mkdir()
+    (synthetic_workspace / "claims" / "42").mkdir()
+    assert [p.name for p in repo.claim_dirs()] == ["42", "74917"]
+
+    files = [p.relative_to(synthetic_workspace / "templates").as_posix() for p in repo.template_files()]
+    assert files == ["claim-comment.md", "understanding/00-issue-brief.md"]
+
+
+# ── MethodologyService ──────────────────────────────────────────────────
+
+
+def test_methodology_parses_synthetic_document(synthetic_workspace: Path) -> None:
+    data = MethodologyService(WorkspaceRepository(synthetic_workspace)).load()
+    assert data["available"] is True
+    assert data["title"] == "合成贡献流程（测试用）"
+    assert data["version"] == "v9.9（测试）"
+    assert "核心原则" in data["principles"]
+
+    assert [line["number"] for line in data["red_lines"]] == [1, 2]
+    assert data["red_lines"][0]["title"] == "社区交流必须谦虚克制"
+    assert "公开文字必须谦虚克制" in data["red_lines"][0]["body"]
+
+    assert [c["number"] for c in data["understanding"]["criteria"]] == [1, 2]
+    assert data["understanding"]["criteria"][0]["text"] == "这个 issue 要解决什么问题？"
+
+    assert [stage["id"] for stage in data["stages"]] == ["A", "B"]
+    assert [stage["title"] for stage in data["stages"]] == ["理解", "实现"]
+    assert [gate["number"] for gate in data["gates"]] == [1, 2, 3]
+    gate1 = data["gates"][0]
+    assert gate1["title"] == "只读理解"
+    assert gate1["stage"] == "A"
+    assert gate1["anchor"] == "gate-1"
+    assert [box["checked"] for box in gate1["checkboxes"]] == [True, False]
+    assert data["stages"][0]["intro"] == "阶段 A 的说明。"
+    assert "阶段 B 的说明。" in data["stages"][1]["intro"]
+
+    assert [guide["title"] for guide in data["language_guides"]] == [
+        "认领/询问（谦虚、避免撞车）"
+    ]
+    assert (
+        data["language_guides"][0]["example"]
+        == "If that is okay with you, I would be glad to help."
+    )
+    assert [item["text"] for item in data["checklist"]] == [
+        "语气谦虚克制",
+        "人工明确同意发布",
+    ]
+    assert "语气谦虚克制" not in data["checklist_intro"]
+    assert "claims/<issue>/" in data["archive_section"]["body"]
+    assert data["ledger"]["title"].startswith("6. 确认记录表")
+    assert data["current_state"] == "等待冷静期结束。"
+    assert [s["number"] for s in data["sections"]] == ["0", "1", "2", "3", "4", "5", "6", "7"]
+
+
+def test_methodology_missing_file_is_reported_as_unavailable(empty_workspace: Path) -> None:
+    data = MethodologyService(WorkspaceRepository(empty_workspace)).load()
+    assert data["available"] is False
+    assert data["gates"] == []
+    assert data["red_lines"] == []
+    assert data["checklist"] == []
+    assert data["sections"] == []
+
+
+# ── TemplateService ─────────────────────────────────────────────────────
+
+
+def test_templates_listing_and_lookup(synthetic_workspace: Path) -> None:
+    service = TemplateService(WorkspaceRepository(synthetic_workspace))
+    items = service.list_templates()
+    assert [item["path"] for item in items] == [
+        "claim-comment.md",
+        "understanding/00-issue-brief.md",
+    ]
+    assert items[0]["group"] == "general"
+    assert items[0]["title"] == "认领评论模板"
+    assert items[1]["group"] == "understanding"
+
+    detail = service.get_template("claim-comment.md")
+    assert detail["title"] == "认领评论模板"
+    assert "正文" in detail["content"]
+
+    with pytest.raises(ValueError):
+        service.get_template("../claim-process.md")
+    with pytest.raises(ValueError):
+        service.get_template("understanding/../../claim-process.md")
+    with pytest.raises(FileNotFoundError):
+        service.get_template("missing.md")
+
+
+def test_templates_missing_directory_returns_empty(empty_workspace: Path) -> None:
+    service = TemplateService(WorkspaceRepository(empty_workspace))
+    assert service.list_templates() == []
+    with pytest.raises(FileNotFoundError):
+        service.get_template("anything.md")
+
+
+# ── StateStore / DraftService / GateService ─────────────────────────────
+
+
+def make_store(tmp_path: Path) -> StateStore:
+    return StateStore(tmp_path / "data" / "console.db")
+
+
+def test_state_store_creates_only_under_data_dir(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    assert store.db_path.is_file()
+    assert store.db_path.parent == (tmp_path / "data").resolve()
+    assert store.list_audit() == []
+    assert store.draft_counts() == {"total": 0, "draft": 0, "approved": 0, "rejected": 0}
+
+
+def test_draft_service_crud_and_language_check(tmp_path: Path) -> None:
+    service = DraftService(make_store(tmp_path), LanguageService())
+    created = service.create(
+        issue="74917",
+        kind="comment",
+        title="  认领评论  ",
+        body="ASAP fix this",
+    )
+    assert created["id"] == 1
+    assert created["issue"] == "74917"
+    assert created["title"] == "认领评论"
+    assert created["status"] == "draft"
+    assert created["language_check"]["verdict"] == "block"
+    assert created["language_check"]["manual_review_required"] is True
+    assert created["reviewed_at"] is None
+
+    assert [d["id"] for d in service.list_drafts()] == [1]
+    assert [d["id"] for d in service.list_drafts("74917")] == [1]
+    assert service.list_drafts("99999") == []
+
+    updated = service.update(
+        1,
+        title=None,
+        body="Thanks for the report. If I may ask, would it make sense to check x.py:10?",
+        kind=None,
+    )
+    assert updated["title"] == "认领评论"
+    assert updated["kind"] == "comment"
+    assert updated["language_check"]["verdict"] == "clear"
+
+    approved = service.decide(1, decision="approved", reviewer=" Alice ", note="逐字审核通过")
+    assert approved["status"] == "approved"
+    assert approved["reviewer"] == "Alice"
+    assert approved["review_note"] == "逐字审核通过"
+    assert approved["reviewed_at"] is not None
+
+    # Editing an approved draft resets it to draft and clears the review trail.
+    edited = service.update(1, title="新标题", body="Thanks again!", kind="pr")
+    assert edited["title"] == "新标题"
+    assert edited["kind"] == "pr"
+    assert edited["status"] == "draft"
+    assert edited["reviewer"] == ""
+    assert edited["review_note"] == ""
+    assert edited["reviewed_at"] is None
+
+    rejected = service.decide(1, decision="rejected", reviewer="Alice", note="太强硬")
+    assert rejected["status"] == "rejected"
+    reset = service.decide(1, decision="draft", reviewer="", note="")
+    assert reset["status"] == "draft"
+    assert reset["reviewed_at"] is None
+
+    counts = service.store.draft_counts()
+    assert counts["total"] == 1
+    assert counts["draft"] == 1
+    assert counts["approved"] == 0
+
+    with pytest.raises(DraftNotFoundError):
+        service.get_draft(999)
+    with pytest.raises(DraftNotFoundError):
+        service.update(999, title="x")
+    with pytest.raises(DraftNotFoundError):
+        service.decide(999, decision="approved", reviewer="a", note="")
+    with pytest.raises(InvalidDecisionError):
+        service.decide(1, decision="published", reviewer="a", note="")
+
+
+def test_draft_audit_trail_is_appended(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    service = DraftService(store, LanguageService())
+    draft = service.create(issue="74917", kind="comment", title="T", body="Hello")
+    service.update(draft["id"], body="Hello again")
+    service.decide(draft["id"], decision="approved", reviewer="Alice", note="ok")
+
+    audit = store.list_audit()
+    assert [entry["action"] for entry in audit] == [
+        "draft_decision",
+        "draft_updated",
+        "draft_created",
+    ]
+    assert all(entry["issue"] == "74917" for entry in audit)
+    assert audit[0]["detail"]["decision"] == "approved"
+    assert audit[0]["detail"]["reviewer"] == "Alice"
+    assert audit[2]["detail"] == {"draft_id": draft["id"]}
+    json.dumps(audit)  # detail must already be decoded JSON, not raw strings
+
+
+def test_gate_service_validation_and_persistence(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    gates = GateService(store)
+    first = gates.confirm("74917", 1, "  Alice ", " 我确认已理解调用链 ")
+    assert first["gate"] == 1
+    assert first["confirmed_by"] == "Alice"
+    assert first["note"] == "我确认已理解调用链"
+    second = gates.confirm("74917", 1, "Bob", "复核")
+    assert second["id"] == first["id"] + 1
+
+    for bad_gate in (-1, 15, 100):
+        with pytest.raises(InvalidGateError):
+            gates.confirm("74917", bad_gate, "Alice", "n")
+    with pytest.raises(InvalidGateError):
+        gates.confirm("74917", 1, "   ", "n")
+
+    confirmations = gates.list_confirmations("74917")
+    assert [c["confirmed_by"] for c in confirmations] == ["Alice", "Bob"]
+    assert gates.list_confirmations("99999") == []
+
+    audit = gates.list_audit()
+    assert [entry["action"] for entry in audit] == ["gate_confirmed", "gate_confirmed"]
+    assert audit[0]["detail"]["gate"] == 1
+    assert audit[0]["detail"]["confirmed_by"] == "Bob"
+
+    # Confirmations survive a fresh store instance over the same database file.
+    reopened = GateService(StateStore(tmp_path / "data" / "console.db"))
+    assert len(reopened.list_confirmations("74917")) == 2
+
+
+def test_audit_limit_is_bounded(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    for i in range(5):
+        store.add_audit("draft_created", "74917", {"draft_id": i})
+    assert len(store.list_audit(2)) == 2
+    assert len(store.list_audit(0)) == 1
+    assert len(store.list_audit(9999)) == 5

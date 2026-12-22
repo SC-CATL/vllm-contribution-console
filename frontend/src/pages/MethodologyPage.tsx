@@ -1,0 +1,353 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { api } from "../api/client";
+import type { MethodologyData } from "../api/types";
+import { CopyButton } from "../components/CopyButton";
+import { ErrorBlock, LoadingBlock } from "../components/Feedback";
+import { Icon } from "../components/Icon";
+import { MarkdownView } from "../components/MarkdownView";
+
+const TOC = [
+  { id: "red-lines", label: "四条红线", icon: "shield" },
+  { id: "understanding", label: "理解验收", icon: "eye" },
+  { id: "gates", label: "Gate 流程", icon: "flag" },
+  { id: "language", label: "语言规范", icon: "message" },
+  { id: "checklist", label: "发布前清单", icon: "list" },
+  { id: "archive", label: "归档规范", icon: "files" },
+  { id: "ledger", label: "确认记录", icon: "clipboard" },
+] as const;
+
+export function MethodologyPage() {
+  const location = useLocation();
+  const [data, setData] = useState<MethodologyData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [openGates, setOpenGates] = useState<Set<number>>(new Set());
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setData(await api.methodology());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载方法论失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!data) return;
+    const hash = location.hash;
+    if (!hash) return;
+    const id = decodeURIComponent(hash.slice(1));
+    const gateMatch = id.match(/^gate-(\d+)$/);
+    if (gateMatch) {
+      const gateNumber = Number(gateMatch[1]);
+      setOpenGates((current) => new Set(current).add(gateNumber));
+    }
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [data, location.hash]);
+
+  const allGateNumbers = useMemo(
+    () => (data ? data.gates.map((gate) => gate.number) : []),
+    [data],
+  );
+
+  function scrollTo(id: string) {
+    if (id.startsWith("gate-")) {
+      const number = Number(id.slice(5));
+      setOpenGates((current) => new Set(current).add(number));
+    }
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function toggleGate(number: number) {
+    setOpenGates((current) => {
+      const next = new Set(current);
+      if (next.has(number)) next.delete(number);
+      else next.add(number);
+      return next;
+    });
+  }
+
+  if (loading && !data) return <LoadingBlock label="正在读取 claim-process.md…" />;
+  if (error && !data) return <ErrorBlock message={error} onRetry={load} />;
+  if (!data) return null;
+  if (!data.available) {
+    return (
+      <div className="notice notice-warning">
+        <Icon name="alert" size={18} />
+        未找到 <code>claim-process.md</code>，请检查工作区路径配置（环境变量{" "}
+        <code>VC_WORKSPACE</code>）。
+      </div>
+    );
+  }
+
+  return (
+    <div className="page-stack methodology-page">
+      <section className="card methodology-hero">
+        <div className="methodology-hero-top">
+          <div>
+            <div className="eyebrow">
+              <Icon name="book" size={14} />
+              方法论文档 · {data.filename}
+            </div>
+            <h2>{data.title}</h2>
+          </div>
+          <span className="version-pill">版本 {data.version}</span>
+        </div>
+        <div className="principles-box">
+          <MarkdownView content={data.principles} compact />
+        </div>
+        <div className="toc-row" aria-label="页面目录">
+          {TOC.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="toc-chip"
+              onClick={() => scrollTo(item.id)}
+            >
+              <Icon name={item.icon} size={14} />
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section id="red-lines" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Red Lines</div>
+            <h3>四条不可协商的红线</h3>
+            <p>适用于一切公开可见文字：issue 评论、PR、review 回复、代码注释与社区渠道。</p>
+          </div>
+          <span className="section-count">{data.red_lines.length} 条</span>
+        </div>
+        <div className="red-line-grid">
+          {data.red_lines.map((line) => (
+            <article key={line.id} id={line.id} className="card red-line-card">
+              <div className="red-line-card-head">
+                <span className="red-line-big-number">{line.number}</span>
+                <h4>{line.title}</h4>
+              </div>
+              <MarkdownView content={line.body} compact />
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="understanding" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Definition of Understanding</div>
+            <h3>理解验收标准</h3>
+            <p>
+              「确认」不等于点同意，而等于人能够用自己的话解释并愿意负责。未达到以下理解，不进入编码。
+            </p>
+          </div>
+          <span className="section-count">{data.understanding.criteria.length} 项</span>
+        </div>
+        <div className="card understanding-card">
+          <div className="criteria-grid">
+            {data.understanding.criteria.map((item) => (
+              <div key={item.number} className="criterion">
+                <span className="criterion-number">{item.number}</span>
+                <span>{item.text}</span>
+              </div>
+            ))}
+          </div>
+          <div className="inline-note">
+            <Icon name="info" size={16} />
+            人的复述记录在 <code>claims/&lt;issue&gt;/understanding/05-human-summary.md</code>；
+            AI 只能提示遗漏，不得代写核心内容。
+          </div>
+        </div>
+      </section>
+
+      <section id="gates" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Gate 0–14</div>
+            <h3>标准流程：先理解，再认领，人在场修复</h3>
+            <p>每个 Gate 都包含：AI 准备 → 人理解/决定 → 人工明确确认 → 执行 → 归档记录。</p>
+          </div>
+          <div className="section-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setOpenGates(new Set(allGateNumbers))}
+            >
+              展开全部
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setOpenGates(new Set())}
+            >
+              收起全部
+            </button>
+          </div>
+        </div>
+        <div className="gate-timeline">
+          {data.stages.map((stage) => (
+            <section key={stage.id} id={`stage-${stage.id}`} className="stage-block">
+              <div className="stage-heading">
+                <span className="stage-letter">{stage.id}</span>
+                <div>
+                  <h4>{stage.title}</h4>
+                  {stage.intro && <MarkdownView content={stage.intro} compact />}
+                </div>
+                <span className="stage-gate-count">{stage.gates.length} 个 Gate</span>
+              </div>
+              <div className="gate-list">
+                {stage.gates.map((gate) => {
+                  const open = openGates.has(gate.number);
+                  return (
+                    <article
+                      key={gate.number}
+                      id={`gate-${gate.number}`}
+                      className={`card gate-card${open ? " is-open" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="gate-card-summary"
+                        onClick={() => toggleGate(gate.number)}
+                        aria-expanded={open}
+                      >
+                        <span className="gate-number">Gate {gate.number}</span>
+                        <span className="gate-card-title">{gate.title}</span>
+                        {gate.checkboxes.length > 0 && (
+                          <span className="gate-check-count">
+                            {gate.checkboxes.filter((box) => box.checked).length}/
+                            {gate.checkboxes.length} 项已勾选
+                          </span>
+                        )}
+                        <Icon
+                          name="chevronDown"
+                          size={18}
+                          className={`gate-chevron${open ? " is-open" : ""}`}
+                        />
+                      </button>
+                      {open && (
+                        <div className="gate-card-body">
+                          <MarkdownView content={gate.body} compact />
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      </section>
+
+      <section id="language" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Tone &amp; Phrasebook</div>
+            <h3>语言规范与可复用话术</h3>
+            <p>话术仅为草稿，每次使用前必须按具体语境改写，并交人工逐字审核。</p>
+          </div>
+        </div>
+        <div className="language-grid">
+          {data.language_guides.map((guide, index) => (
+            <article key={guide.title} className="card language-card">
+              <div className="language-card-head">
+                <span className="language-index">{String(index + 1).padStart(2, "0")}</span>
+                <h4>{guide.title}</h4>
+              </div>
+              <MarkdownView content={guide.body} compact />
+              {guide.example && (
+                <div className="example-block">
+                  <div className="example-head">
+                    <span>草稿示例</span>
+                    <CopyButton text={guide.example} label="复制示例" />
+                  </div>
+                  <pre>
+                    <code>{guide.example}</code>
+                  </pre>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="checklist" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Pre-publish Review</div>
+            <h3>发布前审核清单</h3>
+            <p>{data.checklist_intro}</p>
+          </div>
+          <span className="section-count">{data.checklist.length} 项</span>
+        </div>
+        <div className="card checklist-card">
+          {data.checklist.map((item, index) => (
+            <div key={item.text} className="checklist-row">
+              <span className={`md-checkbox${item.checked ? " is-checked" : ""}`} aria-hidden="true">
+                {item.checked ? "✓" : ""}
+              </span>
+              <span className="checklist-index">{String(index + 1).padStart(2, "0")}</span>
+              <span className="checklist-text">{item.text}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="archive" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Archive</div>
+            <h3>结构化归档规范</h3>
+            <p>所有贡献材料保存在本地工作区中，不依赖聊天记录或 GitHub 页面。</p>
+          </div>
+        </div>
+        <div className="card doc-card">
+          <MarkdownView content={data.archive_section.body} />
+        </div>
+      </section>
+
+      <section id="ledger" className="section-block">
+        <div className="section-heading">
+          <div>
+            <div className="card-eyebrow">Gate Ledger</div>
+            <h3>确认记录表与当前状态</h3>
+            <p>每次人工确认都要记录确认人、时间、具体文本/哈希，以及人用自己的话确认的要点。</p>
+          </div>
+        </div>
+        <div className="two-col two-col-wide">
+          <div className="card doc-card">
+            <h4 className="doc-card-title">{data.ledger.title}</h4>
+            <MarkdownView content={data.ledger.body} />
+          </div>
+          <div className="card doc-card">
+            <h4 className="doc-card-title">当前 #74917 状态与待人工确认事项</h4>
+            <MarkdownView content={data.current_state} />
+          </div>
+        </div>
+      </section>
+
+      <details className="card raw-doc">
+        <summary>
+          <span>
+            <Icon name="files" size={16} /> 查看 {data.filename} 完整原文
+          </span>
+          <CopyButton text={data.raw} label="复制原文" />
+        </summary>
+        <div className="raw-doc-body">
+          <MarkdownView content={data.raw} />
+        </div>
+      </details>
+    </div>
+  );
+}
