@@ -10,7 +10,9 @@ import { MarkdownView } from "../components/MarkdownView";
 const TOC = [
   { id: "red-lines", label: "四条红线", icon: "shield" },
   { id: "understanding", label: "理解验收", icon: "eye" },
-  { id: "gates", label: "Gate 流程", icon: "flag" },
+  { id: "gates", label: "Issue 认领", icon: "flag" },
+  { id: "pr-flow", label: "自己的 PR", icon: "git" },
+  { id: "rv-flow", label: "审核他人 PR", icon: "eye" },
   { id: "language", label: "语言规范", icon: "message" },
   { id: "checklist", label: "发布前清单", icon: "list" },
   { id: "archive", label: "归档规范", icon: "files" },
@@ -22,7 +24,8 @@ export function MethodologyPage() {
   const [data, setData] = useState<MethodologyData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [openGates, setOpenGates] = useState<Set<number>>(new Set());
+  // Keys are anchors: "gate-<n>" for Gate 0-14, "pr-<n>" for PR-0..PR-13.
+  const [openGates, setOpenGates] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,10 +48,8 @@ export function MethodologyPage() {
     const hash = location.hash;
     if (!hash) return;
     const id = decodeURIComponent(hash.slice(1));
-    const gateMatch = id.match(/^gate-(\d+)$/);
-    if (gateMatch) {
-      const gateNumber = Number(gateMatch[1]);
-      setOpenGates((current) => new Set(current).add(gateNumber));
+    if (/^(?:gate|pr|rv)-\d+$/.test(id)) {
+      setOpenGates((current) => new Set(current).add(id));
     }
     const timer = window.setTimeout(() => {
       document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -56,24 +57,30 @@ export function MethodologyPage() {
     return () => window.clearTimeout(timer);
   }, [data, location.hash]);
 
-  const allGateNumbers = useMemo(
-    () => (data ? data.gates.map((gate) => gate.number) : []),
+  const allGateKeys = useMemo(
+    () =>
+      data
+        ? [
+            ...data.gates.map((gate) => `gate-${gate.number}`),
+            ...data.pr_flow.gates.map((gate) => gate.anchor),
+            ...data.rv_flow.gates.map((gate) => gate.anchor),
+          ]
+        : [],
     [data],
   );
 
   function scrollTo(id: string) {
-    if (id.startsWith("gate-")) {
-      const number = Number(id.slice(5));
-      setOpenGates((current) => new Set(current).add(number));
+    if (/^(?:gate|pr|rv)-\d+$/.test(id)) {
+      setOpenGates((current) => new Set(current).add(id));
     }
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function toggleGate(number: number) {
+  function toggleGate(key: string) {
     setOpenGates((current) => {
       const next = new Set(current);
-      if (next.has(number)) next.delete(number);
-      else next.add(number);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   }
@@ -120,6 +127,61 @@ export function MethodologyPage() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="module-grid" aria-label="三大模块">
+        <button type="button" className="card module-card" onClick={() => scrollTo("gates")}>
+          <div className="module-card-head">
+            <span className="module-badge">模块一</span>
+            <Icon name="flag" size={18} />
+          </div>
+          <h3>Issue 认领</h3>
+          <p>选题、理解、认领、冷静期、人在场修复、提交与 PR 衔接、复盘。</p>
+          <div className="module-card-foot">
+            <span className="module-gates">Gate 0–14 · {data.stages.length} 个阶段</span>
+            <Icon name="arrowRight" size={15} />
+          </div>
+        </button>
+        <button
+          type="button"
+          className="card module-card module-card-pr"
+          onClick={() => scrollTo("pr-flow")}
+        >
+          <div className="module-card-head">
+            <span className="module-badge module-badge-pr">模块二</span>
+            <Icon name="git" size={18} />
+          </div>
+          <h3>自己的 PR 提交</h3>
+          <p>去重与范围、分支与实现、本地验证、commit 与 PR 逐字审核、CI 与 review 迭代、合并复盘。</p>
+          <div className="module-card-foot">
+            <span className="module-gates">
+              {data.pr_flow.available
+                ? `PR-0–PR-${data.pr_flow.gates.length - 1} · ${data.pr_flow.stages.length} 个阶段`
+                : "文档未包含 PR 流程"}
+            </span>
+            <Icon name="arrowRight" size={15} />
+          </div>
+        </button>
+        <button
+          type="button"
+          className="card module-card module-card-rv"
+          onClick={() => scrollTo("rv-flow")}
+        >
+          <div className="module-card-head">
+            <span className="module-badge module-badge-rv">模块三</span>
+            <Icon name="eye" size={18} />
+          </div>
+          <h3>审核他人 PR 与建议</h3>
+          <p>独立理解、代码与测试审查、评论草稿逐字审核、跟进分歧、增量复审、复盘与持续贡献。</p>
+          <div className="module-card-foot">
+            <span className="module-gates">
+              {data.rv_flow.available
+                ? `RV-0–RV-${data.rv_flow.gates.length - 1} · ${data.rv_flow.stages.length} 个阶段`
+                : "文档未包含审核流程"}
+            </span>
+            <Icon name="arrowRight" size={15} />
+          </div>
+        </button>
       </section>
 
       <section id="red-lines" className="section-block">
@@ -175,15 +237,15 @@ export function MethodologyPage() {
       <section id="gates" className="section-block">
         <div className="section-heading">
           <div>
-            <div className="card-eyebrow">Gate 0–14</div>
-            <h3>标准流程：先理解，再认领，人在场修复</h3>
-            <p>每个 Gate 都包含：AI 准备 → 人理解/决定 → 人工明确确认 → 执行 → 归档记录。</p>
+            <div className="card-eyebrow">模块一 · Issue Claim Track · Gate 0–14</div>
+            <h3>Issue 认领：先理解，再认领，人在场修复</h3>
+            <p>每个 Gate 都包含：AI 准备 → 人理解/决定 → 人工明确确认 → 执行 → 归档记录。想提交或审核 PR，请继续看下方模块二与模块三。</p>
           </div>
           <div className="section-actions">
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => setOpenGates(new Set(allGateNumbers))}
+              onClick={() => setOpenGates(new Set(allGateKeys))}
             >
               展开全部
             </button>
@@ -209,17 +271,18 @@ export function MethodologyPage() {
               </div>
               <div className="gate-list">
                 {stage.gates.map((gate) => {
-                  const open = openGates.has(gate.number);
+                  const gateKey = `gate-${gate.number}`;
+                  const open = openGates.has(gateKey);
                   return (
                     <article
                       key={gate.number}
-                      id={`gate-${gate.number}`}
+                      id={gateKey}
                       className={`card gate-card${open ? " is-open" : ""}`}
                     >
                       <button
                         type="button"
                         className="gate-card-summary"
-                        onClick={() => toggleGate(gate.number)}
+                        onClick={() => toggleGate(gateKey)}
                         aria-expanded={open}
                       >
                         <span className="gate-number">Gate {gate.number}</span>
@@ -249,6 +312,166 @@ export function MethodologyPage() {
           ))}
         </div>
       </section>
+
+      {data.pr_flow.available && (
+        <section id="pr-flow" className="section-block">
+          <div className="section-heading">
+            <div>
+              <div className="card-eyebrow">模块二 · 自己的 PR 提交</div>
+              <h3>{data.pr_flow.title}</h3>
+              <p>
+                不经过 issue 认领也能独立使用的 PR 完整路径：从去重、分支与实现，到逐字审核、CI 与 review 迭代、合并后复盘。
+              </p>
+            </div>
+            <div className="section-actions">
+              <span className="section-count">
+                {data.pr_flow.stages.length} 个阶段 · {data.pr_flow.gates.length} 个 PR Gate
+              </span>
+            </div>
+          </div>
+          {data.pr_flow.intro && (
+            <div className="card pr-flow-intro">
+              <MarkdownView content={data.pr_flow.intro} compact />
+            </div>
+          )}
+          <div className="gate-timeline pr-timeline">
+            {data.pr_flow.stages.map((stage) => (
+              <section
+                key={stage.id}
+                id={`pr-stage-${stage.id}`}
+                className="stage-block"
+              >
+                <div className="stage-heading stage-heading-pr">
+                  <span className="stage-letter stage-letter-pr">PR {stage.id}</span>
+                  <div>
+                    <h4>{stage.title}</h4>
+                    {stage.intro && <MarkdownView content={stage.intro} compact />}
+                  </div>
+                  <span className="stage-gate-count">{stage.gates.length} 个 Gate</span>
+                </div>
+                <div className="gate-list">
+                  {stage.gates.map((gate) => {
+                    const open = openGates.has(gate.anchor);
+                    return (
+                      <article
+                        key={gate.id}
+                        id={gate.anchor}
+                        className={`card gate-card${open ? " is-open" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          className="gate-card-summary"
+                          onClick={() => toggleGate(gate.anchor)}
+                          aria-expanded={open}
+                        >
+                          <span className="gate-number gate-number-pr">{gate.id}</span>
+                          <span className="gate-card-title">{gate.title}</span>
+                          {gate.checkboxes.length > 0 && (
+                            <span className="gate-check-count">
+                              {gate.checkboxes.filter((box) => box.checked).length}/
+                              {gate.checkboxes.length} 项已勾选
+                            </span>
+                          )}
+                          <Icon
+                            name="chevronDown"
+                            size={18}
+                            className={`gate-chevron${open ? " is-open" : ""}`}
+                          />
+                        </button>
+                        {open && (
+                          <div className="gate-card-body">
+                            <MarkdownView content={gate.body} compact />
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {data.rv_flow.available && (
+        <section id="rv-flow" className="section-block">
+          <div className="section-heading">
+            <div>
+              <div className="card-eyebrow">模块三 · 审核他人 PR 与建议</div>
+              <h3>{data.rv_flow.title}</h3>
+              <p>
+                先独立读代码，再写判断：从挑选 PR 与去重、独立理解、代码与测试审查，到逐字审核评论草稿、跟进分歧、增量复审与复盘。
+              </p>
+            </div>
+            <div className="section-actions">
+              <span className="section-count">
+                {data.rv_flow.stages.length} 个阶段 · {data.rv_flow.gates.length} 个 RV Gate
+              </span>
+            </div>
+          </div>
+          {data.rv_flow.intro && (
+            <div className="card pr-flow-intro rv-flow-intro">
+              <MarkdownView content={data.rv_flow.intro} compact />
+            </div>
+          )}
+          <div className="gate-timeline rv-timeline">
+            {data.rv_flow.stages.map((stage) => (
+              <section
+                key={stage.id}
+                id={`rv-stage-${stage.id}`}
+                className="stage-block"
+              >
+                <div className="stage-heading stage-heading-rv">
+                  <span className="stage-letter stage-letter-rv">RV {stage.id}</span>
+                  <div>
+                    <h4>{stage.title}</h4>
+                    {stage.intro && <MarkdownView content={stage.intro} compact />}
+                  </div>
+                  <span className="stage-gate-count">{stage.gates.length} 个 Gate</span>
+                </div>
+                <div className="gate-list">
+                  {stage.gates.map((gate) => {
+                    const open = openGates.has(gate.anchor);
+                    return (
+                      <article
+                        key={gate.id}
+                        id={gate.anchor}
+                        className={`card gate-card${open ? " is-open" : ""}`}
+                      >
+                        <button
+                          type="button"
+                          className="gate-card-summary"
+                          onClick={() => toggleGate(gate.anchor)}
+                          aria-expanded={open}
+                        >
+                          <span className="gate-number gate-number-rv">{gate.id}</span>
+                          <span className="gate-card-title">{gate.title}</span>
+                          {gate.checkboxes.length > 0 && (
+                            <span className="gate-check-count">
+                              {gate.checkboxes.filter((box) => box.checked).length}/
+                              {gate.checkboxes.length} 项已勾选
+                            </span>
+                          )}
+                          <Icon
+                            name="chevronDown"
+                            size={18}
+                            className={`gate-chevron${open ? " is-open" : ""}`}
+                          />
+                        </button>
+                        {open && (
+                          <div className="gate-card-body">
+                            <MarkdownView content={gate.body} compact />
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section id="language" className="section-block">
         <div className="section-heading">

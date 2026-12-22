@@ -15,6 +15,12 @@ function auditSummary(entry: AuditEntry): string {
   if (entry.action === "gate_confirmed") {
     return `Gate ${detail.gate ?? "?"} · 确认人 ${detail.confirmed_by ?? "—"}`;
   }
+  if (entry.action === "pr_gate_confirmed") {
+    return `${String(detail.gate_id ?? "PR-?")} · 确认人 ${detail.confirmed_by ?? "—"}`;
+  }
+  if (entry.action === "rv_gate_confirmed") {
+    return `PR ${String(detail.pr_ref ?? "—")} · ${String(detail.gate_id ?? "RV-?")} · 确认人 ${detail.confirmed_by ?? "—"}`;
+  }
   if (entry.action.startsWith("draft_")) {
     const id = detail.draft_id ?? detail.id ?? "";
     const extra =
@@ -212,6 +218,20 @@ export function OverviewPage() {
                 </div>
                 <ProgressBar value={active.gate_progress.confirmed} total={active.gate_progress.total} />
               </div>
+              {active.pr_gate_progress && active.pr_gate_progress.total > 0 && (
+                <div className="progress-row progress-row-pr">
+                  <div className="progress-row-head">
+                    <span>PR 流程进度</span>
+                    <strong>
+                      {active.pr_gate_progress.confirmed} / {active.pr_gate_progress.total}
+                    </strong>
+                  </div>
+                  <ProgressBar
+                    value={active.pr_gate_progress.confirmed}
+                    total={active.pr_gate_progress.total}
+                  />
+                </div>
+              )}
               <Link to={`/claims/${active.issue}`} className="btn btn-secondary btn-block">
                 查看档案、Gate 台账与理解笔记
                 <Icon name="arrowRight" size={15} />
@@ -258,12 +278,16 @@ export function OverviewPage() {
         <div className="card-header">
           <div>
             <div className="card-eyebrow">流程导航</div>
-            <h3 className="card-title">从选题理解到社区回馈：Gate 0–14</h3>
+            <h3 className="card-title">三大模块：Issue 认领 · 自己的 PR · 审核他人 PR</h3>
           </div>
           <Link to="/methodology" className="btn btn-ghost btn-sm">
             完整流程
             <Icon name="chevronRight" size={14} />
           </Link>
+        </div>
+        <div className="stage-strip-label">
+          <span className="module-badge">模块一</span>
+          <span>Issue 认领完整流程（Gate 0–14）</span>
         </div>
         <div className="stage-strip">
           {data.methodology.stages.map((stage) => (
@@ -280,6 +304,78 @@ export function OverviewPage() {
             </Link>
           ))}
         </div>
+        {data.methodology.pr_flow.available && (
+          <>
+            <div className="stage-strip-divider">
+              <span className="stage-strip-label">
+                <span className="module-badge module-badge-pr">模块二</span>
+                <span>
+                  自己的 PR 提交（PR-0–PR-{data.methodology.pr_flow.gate_count - 1}）· 适用于任何要提交的 PR
+                </span>
+              </span>
+              <Link to="/methodology#pr-flow" className="btn btn-ghost btn-sm">
+                查看 PR 流程
+                <Icon name="chevronRight" size={14} />
+              </Link>
+            </div>
+            <div className="stage-strip">
+              {data.methodology.pr_flow.stages
+                .filter((stage) => stage.gate_ids.length > 0)
+                .map((stage) => (
+                  <Link
+                    key={`pr-${stage.id}`}
+                    to={`/methodology#${stage.gate_ids[0]}`}
+                    className="stage-chip stage-chip-pr"
+                  >
+                    <span className="stage-chip-letter stage-chip-letter-pr">PR {stage.id}</span>
+                    <span className="stage-chip-title">{stage.title}</span>
+                    <span className="stage-chip-gates">
+                      {stage.gate_ids[0]}–{stage.gate_ids[stage.gate_ids.length - 1]}
+                    </span>
+                  </Link>
+                ))}
+            </div>
+          </>
+        )}
+        {data.methodology.rv_flow.available && (
+          <>
+            <div className="stage-strip-divider">
+              <span className="stage-strip-label">
+                <span className="module-badge module-badge-rv">模块三</span>
+                <span>
+                  审核他人 PR 与建议（RV-0–RV-{data.methodology.rv_flow.gate_count - 1}）· 先独立理解，再写判断
+                </span>
+              </span>
+              <div className="stage-strip-actions">
+                <Link to="/reviews" className="btn btn-ghost btn-sm">
+                  打开 Review 台账
+                  <Icon name="chevronRight" size={14} />
+                </Link>
+                <Link to="/methodology#rv-flow" className="btn btn-ghost btn-sm">
+                  查看流程
+                  <Icon name="chevronRight" size={14} />
+                </Link>
+              </div>
+            </div>
+            <div className="stage-strip">
+              {data.methodology.rv_flow.stages
+                .filter((stage) => stage.gate_ids.length > 0)
+                .map((stage) => (
+                  <Link
+                    key={`rv-${stage.id}`}
+                    to={`/methodology#${stage.gate_ids[0]}`}
+                    className="stage-chip stage-chip-rv"
+                  >
+                    <span className="stage-chip-letter stage-chip-letter-rv">RV {stage.id}</span>
+                    <span className="stage-chip-title">{stage.title}</span>
+                    <span className="stage-chip-gates">
+                      {stage.gate_ids[0]}–{stage.gate_ids[stage.gate_ids.length - 1]}
+                    </span>
+                  </Link>
+                ))}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="card">

@@ -56,6 +56,26 @@ class StateStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_gate_confirmations_issue
                     ON gate_confirmations(issue, gate);
+                CREATE TABLE IF NOT EXISTS pr_gate_confirmations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    issue TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    confirmed_by TEXT NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_pr_gate_confirmations_issue
+                    ON pr_gate_confirmations(issue, gate_id);
+                CREATE TABLE IF NOT EXISTS rv_gate_confirmations (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    pr_ref TEXT NOT NULL,
+                    gate_id TEXT NOT NULL,
+                    confirmed_by TEXT NOT NULL,
+                    note TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rv_gate_confirmations_ref
+                    ON rv_gate_confirmations(pr_ref, gate_id);
                 CREATE TABLE IF NOT EXISTS drafts (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     issue TEXT NOT NULL DEFAULT '',
@@ -147,6 +167,91 @@ class StateStore:
         return self._rows(
             "SELECT * FROM gate_confirmations WHERE issue = ? ORDER BY id ASC",
             (issue,),
+        )
+
+    # ── PR gate confirmations (standalone PR track: PR-0, PR-1, ...) ─────
+
+    def add_pr_confirmation(
+        self, issue: str, gate_id: str, confirmed_by: str, note: str
+    ) -> dict:
+        now = utc_now()
+        with self._connection() as conn:
+            cur = conn.execute(
+                "INSERT INTO pr_gate_confirmations"
+                "(issue, gate_id, confirmed_by, note, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (issue, gate_id, confirmed_by.strip(), note.strip(), now),
+            )
+            row_id = cur.lastrowid
+        self.add_audit(
+            "pr_gate_confirmed",
+            issue,
+            {
+                "gate_id": gate_id,
+                "confirmed_by": confirmed_by.strip(),
+                "note": note.strip(),
+            },
+        )
+        return {
+            "id": row_id,
+            "issue": issue,
+            "gate_id": gate_id,
+            "confirmed_by": confirmed_by.strip(),
+            "note": note.strip(),
+            "created_at": now,
+        }
+
+    def list_pr_confirmations(self, issue: str | None = None) -> list[dict]:
+        if issue is None:
+            return self._rows(
+                "SELECT * FROM pr_gate_confirmations ORDER BY id DESC"
+            )
+        return self._rows(
+            "SELECT * FROM pr_gate_confirmations WHERE issue = ? ORDER BY id ASC",
+            (issue,),
+        )
+
+    # ── RV gate confirmations (module 3: reviewing others' PRs) ──────────
+
+    def add_rv_confirmation(
+        self, pr_ref: str, gate_id: str, confirmed_by: str, note: str
+    ) -> dict:
+        now = utc_now()
+        with self._connection() as conn:
+            cur = conn.execute(
+                "INSERT INTO rv_gate_confirmations"
+                "(pr_ref, gate_id, confirmed_by, note, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (pr_ref, gate_id, confirmed_by.strip(), note.strip(), now),
+            )
+            row_id = cur.lastrowid
+        self.add_audit(
+            "rv_gate_confirmed",
+            pr_ref,
+            {
+                "pr_ref": pr_ref,
+                "gate_id": gate_id,
+                "confirmed_by": confirmed_by.strip(),
+                "note": note.strip(),
+            },
+        )
+        return {
+            "id": row_id,
+            "pr_ref": pr_ref,
+            "gate_id": gate_id,
+            "confirmed_by": confirmed_by.strip(),
+            "note": note.strip(),
+            "created_at": now,
+        }
+
+    def list_rv_confirmations(self, pr_ref: str | None = None) -> list[dict]:
+        if pr_ref is None:
+            return self._rows(
+                "SELECT * FROM rv_gate_confirmations ORDER BY id DESC"
+            )
+        return self._rows(
+            "SELECT * FROM rv_gate_confirmations WHERE pr_ref = ? ORDER BY id ASC",
+            (pr_ref,),
         )
 
     # ── drafts ───────────────────────────────────────────────────────────

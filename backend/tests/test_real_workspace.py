@@ -51,6 +51,63 @@ def test_real_methodology_counts(real_client) -> None:
     assert data["archive_section"]["body"].strip() != ""
     assert data["ledger"]["body"].strip() != ""
 
+    # Standalone PR track: 5 stages, PR-0..PR-13, kept apart from Gate 0-14.
+    pr_flow = data["pr_flow"]
+    assert pr_flow["available"] is True
+    assert pr_flow["title"] == "模块二：自己的 PR 完整流程（PR-0–PR-13）"
+    assert [stage["id"] for stage in pr_flow["stages"]] == ["P", "Q", "R", "S", "T"]
+    assert [gate["id"] for gate in pr_flow["gates"]] == [f"PR-{n}" for n in range(14)]
+    assert [gate["number"] for gate in pr_flow["gates"]] == list(range(14))
+    assert [gate["anchor"] for gate in pr_flow["gates"]] == [
+        f"pr-{n}" for n in range(14)
+    ]
+    pr_stage_gate_ids = [
+        gate["id"] for stage in pr_flow["stages"] for gate in stage["gates"]
+    ]
+    assert pr_stage_gate_ids == [f"PR-{n}" for n in range(14)]
+    pr0 = pr_flow["gates"][0]
+    assert pr0["title"] == "PR 类型判断与重复性检查"
+    assert pr0["stage"] == "P"
+    assert len(pr0["checkboxes"]) == 3
+    assert all(box["checked"] is False for box in pr0["checkboxes"])
+    pr13 = pr_flow["gates"][13]
+    assert pr13["title"] == "合并/关闭后验证与复盘"
+    assert pr13["stage"] == "T"
+    # Checkboxes belong to their own gate (the "do" / "decide" lists are split).
+    assert all(box["checked"] is False for box in pr13["checkboxes"])
+    assert "PR 台账" not in pr0["body"]
+
+    # Module 3: reviewing others' PRs — 5 stages, RV-0..RV-11, independent.
+    rv_flow = data["rv_flow"]
+    assert rv_flow["available"] is True
+    assert rv_flow["title"] == "模块三：审核他人 PR 与建议（RV-0–RV-11）"
+    assert [stage["id"] for stage in rv_flow["stages"]] == ["A", "B", "C", "D", "E"]
+    assert [gate["id"] for gate in rv_flow["gates"]] == [f"RV-{n}" for n in range(12)]
+    assert [gate["number"] for gate in rv_flow["gates"]] == list(range(12))
+    assert [gate["anchor"] for gate in rv_flow["gates"]] == [
+        f"rv-{n}" for n in range(12)
+    ]
+    rv_stage_gate_ids = [
+        gate["id"] for stage in rv_flow["stages"] for gate in stage["gates"]
+    ]
+    assert rv_stage_gate_ids == [f"RV-{n}" for n in range(12)]
+    rv0 = rv_flow["gates"][0]
+    assert rv0["title"] == "选择要 review 的 PR 与去重检查"
+    assert rv0["stage"] == "A"
+    assert len(rv0["checkboxes"]) == 3
+    rv11 = rv_flow["gates"][11]
+    assert rv11["title"] == "持续贡献与维护者信任"
+    assert rv11["stage"] == "E"
+    assert all(box["checked"] is False for box in rv11["checkboxes"])
+    # The RV ledger table is not mistaken for another RV gate.
+    assert len(rv_flow["gates"]) == 12
+    # Three modules are kept strictly separate.
+    numeric_ids = {f"Gate {g['number']}" for g in data["gates"]}
+    assert numeric_ids.isdisjoint({g["id"] for g in pr_flow["gates"]})
+    assert {g["id"] for g in pr_flow["gates"]}.isdisjoint(
+        {g["id"] for g in rv_flow["gates"]}
+    )
+
 
 def test_real_claim_74917_matches_archive(real_client, real_workspace: Path) -> None:
     claim_dir = real_workspace / "claims" / "74917"
@@ -72,6 +129,14 @@ def test_real_claim_74917_matches_archive(real_client, real_workspace: Path) -> 
     assert body["gate_progress"]["confirmed"] >= 3
     assert body["gate_progress"]["pending"] == 15 - body["gate_progress"]["confirmed"]
     assert checked_lines, "README should contain checked gate lines"
+
+    # PR track: 14 gates parsed from section 9, initially unconfirmed in the app.
+    assert [g["id"] for g in body["pr_gates"]] == [f"PR-{n}" for n in range(14)]
+    assert body["pr_gate_progress"] == {"total": 14, "confirmed": 0, "pending": 14}
+    assert all(g["status"] == "pending" for g in body["pr_gates"])
+    assert body["pr_confirmations"] == []
+    assert body["pr_gates"][0]["title"] == "PR 类型判断与重复性检查"
+    assert body["pr_gates"][0]["stage_title"].startswith("启动与去重")
 
     # Understanding docs, provenance and comment sets are read faithfully.
     expected_docs = sorted(
@@ -135,7 +200,10 @@ def test_real_templates_and_security(real_client, real_workspace: Path) -> None:
         if p.is_file() and not p.name.startswith(".")
     )
     assert [item["path"] for item in payload["items"]] == files
-    assert len(files) == 13
+    assert len(files) == 16
+    assert "pr-self-review-checklist.md" in files
+    assert "review-round-notes.md" in files
+    assert "pr-review-comment.en.md" in files
 
     assert (
         real_client.get(

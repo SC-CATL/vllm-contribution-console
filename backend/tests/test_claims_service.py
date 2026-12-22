@@ -31,6 +31,7 @@ def test_list_claims_returns_summary(synthetic_workspace: Path, tmp_path: Path) 
     assert summary["claim_status"] == "已发布认领评论，等待 24 小时冷静期"
     assert summary["deadline"] == "2026-12-23 21:31:09 +08:00"
     assert summary["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
+    assert summary["pr_gate_progress"] == {"total": 3, "confirmed": 0, "pending": 3}
     assert summary["understanding_count"] == 3
     assert summary["last_provenance"]["seq"] == 2
     assert summary["last_provenance"]["event"] == "claim_comment_posted"
@@ -77,6 +78,19 @@ def test_get_claim_builds_full_detail(synthetic_workspace: Path, tmp_path: Path)
     assert gates[4]["checked_in_archive"] is False
     assert gates[14]["status"] == "pending"
     assert detail["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
+
+    # PR track is reported separately and does not alter Gate 0-14 progress.
+    assert [g["id"] for g in detail["pr_gates"]] == ["PR-0", "PR-1", "PR-2"]
+    assert detail["pr_gate_progress"] == {"total": 3, "confirmed": 0, "pending": 3}
+    assert detail["pr_confirmations"] == []
+    pr0 = detail["pr_gates"][0]
+    assert pr0["title"] == "PR 类型判断与重复性检查"
+    assert pr0["stage"] == "P"
+    assert pr0["stage_title"] == "启动与去重"
+    assert pr0["status"] == "pending"
+    assert pr0["confirmed"] is False
+    assert pr0["app_confirmed"] is False
+    assert pr0["confirmations"] == []
 
     # Provenance: malformed line is skipped, valid lines are ordered by seq.
     assert [event["seq"] for event in detail["provenance"]] == [1, 2]
@@ -135,6 +149,32 @@ def test_gate_confirmation_merges_with_archive(synthetic_workspace: Path, tmp_pa
 
     summary = service.list_claims()[0]
     assert summary["gate_progress"] == {"total": 15, "confirmed": 5, "pending": 10}
+
+
+def test_pr_gate_confirmations_merge_with_pr_ledger(
+    synthetic_workspace: Path, tmp_path: Path
+) -> None:
+    service = make_service(synthetic_workspace, tmp_path)
+    service.store.add_pr_confirmation("74917", "PR-0", "Alice", "已确认无重复 PR")
+    service.store.add_pr_confirmation("74917", "PR-2", "Alice", "PR 描述已逐字审核")
+    # Unknown PR gates (e.g. from another document version) are ignored.
+    service.store.add_pr_confirmation("74917", "PR-99", "Alice", "stale")
+
+    detail = service.get_claim("74917")
+    pr_gates = {g["id"]: g for g in detail["pr_gates"]}
+    assert list(pr_gates) == ["PR-0", "PR-1", "PR-2"]
+    assert pr_gates["PR-0"]["status"] == "confirmed_app"
+    assert pr_gates["PR-0"]["confirmations"][0]["note"] == "已确认无重复 PR"
+    assert pr_gates["PR-1"]["status"] == "pending"
+    assert pr_gates["PR-2"]["status"] == "confirmed_app"
+    assert detail["pr_gate_progress"] == {"total": 3, "confirmed": 2, "pending": 1}
+    # Numeric Gate 0-14 progress remains unchanged.
+    assert detail["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
+    assert [c["gate_id"] for c in detail["pr_confirmations"]] == ["PR-0", "PR-2", "PR-99"]
+
+    summary = service.list_claims()[0]
+    assert summary["pr_gate_progress"] == {"total": 3, "confirmed": 2, "pending": 1}
+    assert summary["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
 
 
 def test_issue_validation_and_missing_claim(synthetic_workspace: Path, tmp_path: Path) -> None:

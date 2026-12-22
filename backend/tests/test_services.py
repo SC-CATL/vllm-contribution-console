@@ -111,7 +111,49 @@ def test_methodology_parses_synthetic_document(synthetic_workspace: Path) -> Non
     assert "claims/<issue>/" in data["archive_section"]["body"]
     assert data["ledger"]["title"].startswith("6. 确认记录表")
     assert data["current_state"] == "等待冷静期结束。"
-    assert [s["number"] for s in data["sections"]] == ["0", "1", "2", "3", "4", "5", "6", "7"]
+    assert [s["number"] for s in data["sections"]] == [
+        "0", "1", "2", "3", "4", "5", "6", "7", "9", "10",
+    ]
+
+    # Standalone PR track is parsed separately and never mixed into Gate 0-14.
+    pr_flow = data["pr_flow"]
+    assert pr_flow["available"] is True
+    assert pr_flow["title"] == "模块二：自己的 PR 完整流程（PR-0–PR-1）"
+    assert "适用于任何要向上游提交的 PR" in pr_flow["intro"]
+    assert [stage["id"] for stage in pr_flow["stages"]] == ["P", "R"]
+    assert [stage["title"] for stage in pr_flow["stages"]] == ["启动与去重", "提交与创建 PR"]
+    assert [gate["id"] for gate in pr_flow["gates"]] == ["PR-0", "PR-1", "PR-2"]
+    assert [gate["number"] for gate in pr_flow["gates"]] == [0, 1, 2]
+    pr0 = pr_flow["gates"][0]
+    assert pr0["title"] == "PR 类型判断与重复性检查"
+    assert pr0["stage"] == "P"
+    assert pr0["stage_title"] == "启动与去重"
+    assert pr0["anchor"] == "pr-0"
+    assert [box["checked"] for box in pr0["checkboxes"]] == [True, False]
+    assert [g["id"] for g in pr_flow["stages"][0]["gates"]] == ["PR-0", "PR-1"]
+    assert pr_flow["stages"][0]["intro"] == "阶段 P 的说明。"
+    assert "已逐字审核 PR 标题与描述" in pr_flow["gates"][2]["body"]
+    # The PR ledger table is not mistaken for another PR gate.
+    assert len(pr_flow["gates"]) == 3
+
+    # Reviewing-others track (module 3) is parsed the same way, with RV ids.
+    rv_flow = data["rv_flow"]
+    assert rv_flow["available"] is True
+    assert rv_flow["title"] == "模块三：审核他人 PR 与建议（RV-0–RV-1）"
+    assert "先独立理解再写判断" in rv_flow["intro"]
+    assert [stage["id"] for stage in rv_flow["stages"]] == ["A"]
+    assert rv_flow["stages"][0]["title"] == "发现与选题"
+    assert rv_flow["stages"][0]["intro"] == "阶段 A 的说明。"
+    assert [gate["id"] for gate in rv_flow["gates"]] == ["RV-0", "RV-1"]
+    assert [gate["number"] for gate in rv_flow["gates"]] == [0, 1]
+    rv0 = rv_flow["gates"][0]
+    assert rv0["title"] == "选择要 review 的 PR 与去重检查"
+    assert rv0["anchor"] == "rv-0"
+    assert rv0["stage"] == "A"
+    assert rv0["stage_title"] == "发现与选题"
+    assert [box["checked"] for box in rv0["checkboxes"]] == [False]
+    assert "00-understanding.md" in rv_flow["gates"][1]["body"]
+    assert len(rv_flow["gates"]) == 2
 
 
 def test_methodology_missing_file_is_reported_as_unavailable(empty_workspace: Path) -> None:
@@ -121,6 +163,20 @@ def test_methodology_missing_file_is_reported_as_unavailable(empty_workspace: Pa
     assert data["red_lines"] == []
     assert data["checklist"] == []
     assert data["sections"] == []
+    assert data["pr_flow"] == {
+        "available": False,
+        "title": "",
+        "intro": "",
+        "stages": [],
+        "gates": [],
+    }
+    assert data["rv_flow"] == {
+        "available": False,
+        "title": "",
+        "intro": "",
+        "stages": [],
+        "gates": [],
+    }
 
 
 # ── TemplateService ─────────────────────────────────────────────────────
@@ -317,6 +373,87 @@ def test_gate_service_validation_and_persistence(tmp_path: Path) -> None:
     # Confirmations survive a fresh store instance over the same database file.
     reopened = GateService(StateStore(tmp_path / "data" / "console.db"))
     assert len(reopened.list_confirmations("74917")) == 2
+
+
+def test_pr_gate_confirmations_are_separate_from_numeric_gates(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    gates = GateService(store)
+    first = gates.confirm_pr("74917", "PR-0", " Alice ", " 已确认没有重复 PR ")
+    assert first["gate_id"] == "PR-0"
+    assert first["confirmed_by"] == "Alice"
+    assert first["note"] == "已确认没有重复 PR"
+    second = gates.confirm_pr("74917", "PR-10", "Bob", "review 轮次已理解")
+    assert second["id"] == first["id"] + 1
+
+    # Numeric ledger is untouched by PR confirmations.
+    gates.confirm("74917", 1, "Alice", "Gate 1")
+    assert [c["gate"] for c in gates.list_confirmations("74917")] == [1]
+    pr_list = gates.list_pr_confirmations("74917")
+    assert [c["gate_id"] for c in pr_list] == ["PR-0", "PR-10"]
+    assert gates.list_pr_confirmations("99999") == []
+
+    for bad in ("15", "PR", "PR-", "pr-1", "PR-X", "PR-100", "", "../PR-0"):
+        with pytest.raises(InvalidGateError):
+            gates.confirm_pr("74917", bad, "Alice", "n")
+    with pytest.raises(InvalidGateError):
+        gates.confirm_pr("74917", "PR-0", "  ", "n")
+
+    audit = gates.list_audit()
+    assert [entry["action"] for entry in audit[:3]] == [
+        "gate_confirmed",
+        "pr_gate_confirmed",
+        "pr_gate_confirmed",
+    ]
+    assert audit[1]["detail"]["gate_id"] == "PR-10"
+    assert audit[1]["detail"]["confirmed_by"] == "Bob"
+    assert audit[1]["issue"] == "74917"
+
+    reopened = GateService(StateStore(tmp_path / "data" / "console.db"))
+    assert [c["gate_id"] for c in reopened.list_pr_confirmations("74917")] == [
+        "PR-0",
+        "PR-10",
+    ]
+
+
+def test_rv_gate_confirmations_are_keyed_by_pr_reference(tmp_path: Path) -> None:
+    store = make_store(tmp_path)
+    gates = GateService(store)
+    first = gates.confirm_rv("pr-75001", "RV-0", " Alice ", " 已确认与作者无利益冲突 ")
+    assert first["pr_ref"] == "pr-75001"
+    assert first["gate_id"] == "RV-0"
+    assert first["confirmed_by"] == "Alice"
+    assert first["note"] == "已确认与作者无利益冲突"
+    gates.confirm_rv("pr-75001", "RV-6", "Bob", "评论草稿已逐字审核")
+    gates.confirm_rv("75002", "RV-0", "Alice", "第二个 PR")
+
+    assert [c["gate_id"] for c in gates.list_rv_confirmations("pr-75001")] == [
+        "RV-0",
+        "RV-6",
+    ]
+    assert [c["gate_id"] for c in gates.list_rv_confirmations("75002")] == ["RV-0"]
+    assert gates.list_rv_confirmations("unknown") == []
+    assert len(gates.list_rv_confirmations()) == 3
+    # RV ledger is independent from the PR and Gate ledgers.
+    assert gates.list_pr_confirmations("pr-75001") == []
+    assert gates.list_confirmations("pr-75001") == []
+
+    for bad in ("0", "RV", "RV-", "rv-1", "RV-X", "RV-100", "", "../RV-0", "PR-1"):
+        with pytest.raises(InvalidGateError):
+            gates.confirm_rv("pr-75001", bad, "Alice", "n")
+    with pytest.raises(InvalidGateError):
+        gates.confirm_rv("pr-75001", "RV-0", "   ", "n")
+
+    audit = gates.list_audit()
+    assert [entry["action"] for entry in audit[:3]] == ["rv_gate_confirmed"] * 3
+    assert audit[0]["detail"]["pr_ref"] == "75002"
+    assert audit[1]["detail"]["gate_id"] == "RV-6"
+    assert audit[1]["detail"]["confirmed_by"] == "Bob"
+    assert audit[1]["issue"] == "pr-75001"
+
+    reopened = GateService(StateStore(tmp_path / "data" / "console.db"))
+    assert [
+        c["gate_id"] for c in reopened.list_rv_confirmations("pr-75001")
+    ] == ["RV-0", "RV-6"]
 
 
 def test_audit_limit_is_bounded(tmp_path: Path) -> None:

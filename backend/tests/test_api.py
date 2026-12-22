@@ -36,6 +36,23 @@ def test_overview(client) -> None:
         {"id": "A", "title": "理解", "gate_numbers": [1, 2]},
         {"id": "B", "title": "实现", "gate_numbers": [3]},
     ]
+    assert data["methodology"]["pr_flow"] == {
+        "available": True,
+        "title": "模块二：自己的 PR 完整流程（PR-0–PR-1）",
+        "gate_count": 3,
+        "stages": [
+            {"id": "P", "title": "启动与去重", "gate_ids": ["PR-0", "PR-1"]},
+            {"id": "R", "title": "提交与创建 PR", "gate_ids": ["PR-2"]},
+        ],
+    }
+    assert data["methodology"]["rv_flow"] == {
+        "available": True,
+        "title": "模块三：审核他人 PR 与建议（RV-0–RV-1）",
+        "gate_count": 2,
+        "stages": [
+            {"id": "A", "title": "发现与选题", "gate_ids": ["RV-0", "RV-1"]},
+        ],
+    }
     assert data["claims_count"] == 1
     assert data["active_claim"]["issue"] == "74917"
     assert data["drafts"] == {"total": 0, "draft": 0, "approved": 0, "rejected": 0}
@@ -50,6 +67,18 @@ def test_overview_with_empty_workspace(empty_client) -> None:
     data = empty_client.get("/api/overview").json()
     assert data["methodology"]["available"] is False
     assert data["methodology"]["red_line_count"] == 0
+    assert data["methodology"]["pr_flow"] == {
+        "available": False,
+        "title": "",
+        "gate_count": 0,
+        "stages": [],
+    }
+    assert data["methodology"]["rv_flow"] == {
+        "available": False,
+        "title": "",
+        "gate_count": 0,
+        "stages": [],
+    }
     assert data["claims_count"] == 0
     assert data["active_claim"] is None
 
@@ -77,6 +106,7 @@ def test_claims_endpoints(client) -> None:
     items = listed.json()["items"]
     assert [item["issue"] for item in items] == ["74917"]
     assert items[0]["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
+    assert items[0]["pr_gate_progress"] == {"total": 3, "confirmed": 0, "pending": 3}
 
     detail = client.get("/api/claims/74917")
     assert detail.status_code == 200
@@ -84,6 +114,8 @@ def test_claims_endpoints(client) -> None:
     assert body["title"] == "合成上游标题"
     assert len(body["understanding"]) == 3
     assert len(body["gates"]) == 15
+    assert [g["id"] for g in body["pr_gates"]] == ["PR-0", "PR-1", "PR-2"]
+    assert body["pr_gate_progress"] == {"total": 3, "confirmed": 0, "pending": 3}
 
     assert client.get("/api/claims/99999").status_code == 404
     assert client.get("/api/claims/not-a-number").status_code == 400
@@ -381,6 +413,206 @@ def test_gate_confirm_endpoint_and_audit(client) -> None:
     assert client.get("/api/audit", params={"limit": 500}).status_code == 422
 
 
+def test_pr_gate_confirm_endpoint_and_audit(client) -> None:
+    response = client.post(
+        "/api/claims/74917/pr-gates/PR-0/confirm",
+        json={"confirmed_by": "Alice", "note": "已确认没有重复 PR 或已接手的实现"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["confirmation"]["gate_id"] == "PR-0"
+    assert payload["confirmation"]["issue"] == "74917"
+    assert payload["confirmation"]["confirmed_by"] == "Alice"
+
+    claim = payload["claim"]
+    pr_gates = {g["id"]: g for g in claim["pr_gates"]}
+    assert pr_gates["PR-0"]["status"] == "confirmed_app"
+    assert pr_gates["PR-0"]["confirmations"][0]["note"] == "已确认没有重复 PR 或已接手的实现"
+    assert pr_gates["PR-1"]["status"] == "pending"
+    assert claim["pr_gate_progress"] == {"total": 3, "confirmed": 1, "pending": 2}
+    # Gate 0-14 ledger is independent from the PR track.
+    assert claim["gate_progress"] == {"total": 15, "confirmed": 3, "pending": 12}
+    assert [c["gate_id"] for c in claim["pr_confirmations"]] == ["PR-0"]
+
+    # A second confirmation on the same PR gate is appended.
+    again = client.post(
+        "/api/claims/74917/pr-gates/PR-0/confirm",
+        json={"confirmed_by": "Bob", "note": "复核通过"},
+    )
+    assert again.status_code == 200
+    assert len(again.json()["claim"]["pr_gates"][0]["confirmations"]) == 2
+    assert again.json()["claim"]["pr_gate_progress"]["confirmed"] == 1
+
+    # Unknown, malformed or wrong-claim PR gates are rejected.
+    assert (
+        client.post(
+            "/api/claims/74917/pr-gates/PR-9/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/claims/74917/pr-gates/15/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/claims/74917/pr-gates/pr-0/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/claims/74917/pr-gates/PR-0/confirm",
+            json={"confirmed_by": "   ", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/claims/74917/pr-gates/PR-0/confirm",
+            json={"confirmed_by": "", "note": "x"},
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            "/api/claims/99999/pr-gates/PR-0/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 404
+    )
+    assert client.get("/api/claims/not-a-number").status_code == 400
+
+    audit = client.get("/api/audit").json()["items"]
+    assert [entry["action"] for entry in audit] == [
+        "pr_gate_confirmed",
+        "pr_gate_confirmed",
+    ]
+    assert audit[0]["detail"]["gate_id"] == "PR-0"
+    assert audit[0]["detail"]["confirmed_by"] == "Bob"
+    assert audit[0]["issue"] == "74917"
+    overview = client.get("/api/overview").json()
+    assert overview["recent_audit"][0]["action"] == "pr_gate_confirmed"
+    assert overview["active_claim"]["pr_gate_progress"] == {
+        "total": 3,
+        "confirmed": 1,
+        "pending": 2,
+    }
+
+
+def test_review_track_endpoints(client) -> None:
+    # No tracked PRs yet.
+    assert client.get("/api/reviews").json() == {"items": []}
+
+    # Fetching a fresh PR reference previews the RV ledger without confirming.
+    preview = client.get("/api/reviews/pr-75001")
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["pr_ref"] == "pr-75001"
+    assert body["flow_title"] == "模块三：审核他人 PR 与建议（RV-0–RV-1）"
+    assert [g["id"] for g in body["gates"]] == ["RV-0", "RV-1"]
+    assert body["gate_progress"] == {"total": 2, "confirmed": 0, "pending": 2}
+    assert all(g["status"] == "pending" for g in body["gates"])
+    assert body["confirmations"] == []
+
+    confirmed = client.post(
+        "/api/reviews/pr-75001/gates/RV-0/confirm",
+        json={"confirmed_by": "Alice", "note": "已确认与作者无利益冲突，适合自己 review"},
+    )
+    assert confirmed.status_code == 200
+    payload = confirmed.json()
+    assert payload["confirmation"]["pr_ref"] == "pr-75001"
+    assert payload["confirmation"]["gate_id"] == "RV-0"
+    assert payload["confirmation"]["confirmed_by"] == "Alice"
+    review = payload["review"]
+    assert [g["id"] for g in review["gates"]] == ["RV-0", "RV-1"]
+    assert review["gates"][0]["status"] == "confirmed_app"
+    assert review["gates"][1]["status"] == "pending"
+    assert review["gate_progress"] == {"total": 2, "confirmed": 1, "pending": 1}
+    assert review["confirmations"][0]["note"] == "已确认与作者无利益冲突，适合自己 review"
+
+    second = client.post(
+        "/api/reviews/pr-75001/gates/RV-0/confirm",
+        json={"confirmed_by": "Bob", "note": "复核通过"},
+    )
+    assert second.status_code == 200
+    assert len(second.json()["review"]["gates"][0]["confirmations"]) == 2
+    assert second.json()["review"]["gate_progress"]["confirmed"] == 1
+
+    other = client.post(
+        "/api/reviews/75002/gates/RV-1/confirm",
+        json={"confirmed_by": "Alice", "note": "已写下独立理解"},
+    )
+    assert other.status_code == 200
+    assert other.json()["review"]["gate_progress"] == {
+        "total": 2,
+        "confirmed": 1,
+        "pending": 1,
+    }
+
+    listed = client.get("/api/reviews").json()["items"]
+    assert [item["pr_ref"] for item in listed] == ["75002", "pr-75001"]
+    first_item = listed[1]
+    assert first_item["pr_ref"] == "pr-75001"
+    assert first_item["gate_progress"] == {"total": 2, "confirmed": 1, "pending": 1}
+    assert first_item["confirmation_count"] == 2
+    assert first_item["last_confirmation"]["gate_id"] == "RV-0"
+    assert first_item["last_confirmation"]["confirmed_by"] == "Bob"
+
+    # Unknown gates, malformed references and invalid payloads are rejected.
+    assert (
+        client.post(
+            "/api/reviews/pr-75001/gates/RV-9/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/reviews/pr-75001/gates/rv-0/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/reviews/pr-75001/gates/RV-0/confirm",
+            json={"confirmed_by": "   ", "note": "x"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/reviews/pr-75001/gates/RV-0/confirm",
+            json={"confirmed_by": "", "note": "x"},
+        ).status_code
+        == 422
+    )
+    for bad_ref in ("bad%20ref", "bad%40ref", "-leading-dash", "..%2Fescape"):
+        response = client.get(f"/api/reviews/{bad_ref}")
+        assert response.status_code in {400, 404, 405}, bad_ref
+        assert "RV 台账" not in response.text
+        response = client.post(
+            f"/api/reviews/{bad_ref}/gates/RV-0/confirm",
+            json={"confirmed_by": "Alice", "note": "x"},
+        )
+        assert response.status_code in {400, 404, 405}, bad_ref
+
+    audit = client.get("/api/audit").json()["items"]
+    assert len(audit) == 3
+    assert [entry["action"] for entry in audit] == ["rv_gate_confirmed"] * 3
+    assert audit[0]["detail"]["pr_ref"] == "75002"
+    assert audit[0]["detail"]["gate_id"] == "RV-1"
+    assert audit[0]["issue"] == "75002"
+    overview = client.get("/api/overview").json()
+    assert overview["recent_audit"][0]["action"] == "rv_gate_confirmed"
+
+
 # ── boundary: workspace stays read-only ─────────────────────────────────
 
 
@@ -401,7 +633,16 @@ def test_mutations_never_touch_workspace_files(tmp_path, app_for, synthetic_work
             "/api/claims/74917/gates/1/confirm",
             json={"confirmed_by": "Alice", "note": "人工确认"},
         )
+        c.post(
+            "/api/claims/74917/pr-gates/PR-0/confirm",
+            json={"confirmed_by": "Alice", "note": "PR 人工确认"},
+        )
+        c.post(
+            "/api/reviews/pr-75001/gates/RV-0/confirm",
+            json={"confirmed_by": "Alice", "note": "Review 人工确认"},
+        )
         assert c.get("/api/claims/74917").status_code == 200
+        assert c.get("/api/reviews").status_code == 200
         assert c.get("/api/templates").status_code == 200
         assert c.get("/api/methodology").status_code == 200
 

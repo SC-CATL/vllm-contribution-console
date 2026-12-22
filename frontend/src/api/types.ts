@@ -33,6 +33,33 @@ export interface MethodologyStage {
   gates: MethodologyGate[];
 }
 
+export interface MethodologyPrGate {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  stage_title: string;
+  body: string;
+  checkboxes: GateCheckbox[];
+  anchor: string;
+}
+
+export interface MethodologyPrStage {
+  id: string;
+  title: string;
+  heading: string;
+  intro: string;
+  gates: MethodologyPrGate[];
+}
+
+export interface PrFlowData {
+  available: boolean;
+  title: string;
+  intro: string;
+  stages: MethodologyPrStage[];
+  gates: MethodologyPrGate[];
+}
+
 export interface LanguageGuide {
   title: string;
   body: string;
@@ -62,6 +89,8 @@ export interface MethodologyData {
   understanding: { criteria: UnderstandingCriterion[]; body: string };
   stages: MethodologyStage[];
   gates: MethodologyGate[];
+  pr_flow: PrFlowData;
+  rv_flow: PrFlowData;
   language_section: string;
   language_guides: LanguageGuide[];
   checklist: ChecklistItem[];
@@ -103,6 +132,7 @@ export interface ClaimSummary {
   claim_status: string;
   deadline: string;
   gate_progress: GateProgress;
+  pr_gate_progress: GateProgress;
   last_provenance: ProvenanceEvent | null;
   understanding_count: number;
 }
@@ -124,6 +154,28 @@ export interface ClaimGate {
   app_confirmed: boolean;
   confirmations: GateConfirmation[];
   status: "confirmed_app" | "confirmed_archive" | "pending";
+  confirmed: boolean;
+}
+
+export interface PrGateConfirmation {
+  id: number;
+  issue: string;
+  gate_id: string;
+  confirmed_by: string;
+  note: string;
+  created_at: string;
+}
+
+export interface ClaimPrGate {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  stage_title: string;
+  anchor: string;
+  app_confirmed: boolean;
+  confirmations: PrGateConfirmation[];
+  status: "confirmed_app" | "pending";
   confirmed: boolean;
 }
 
@@ -216,6 +268,9 @@ export interface ClaimDetail extends ClaimSummary {
   };
   gates: ClaimGate[];
   confirmations: GateConfirmation[];
+  pr_gates: ClaimPrGate[];
+  pr_gate_progress: GateProgress;
+  pr_confirmations: PrGateConfirmation[];
   provenance: ProvenanceEvent[];
   understanding: UnderstandingDoc[];
   comments: CommentSet[];
@@ -296,6 +351,47 @@ export interface Draft {
   updated_at: string;
 }
 
+export interface RvGateConfirmation {
+  id: number;
+  pr_ref: string;
+  gate_id: string;
+  confirmed_by: string;
+  note: string;
+  created_at: string;
+}
+
+export interface ReviewGate {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  stage_title: string;
+  anchor: string;
+  app_confirmed: boolean;
+  confirmations: RvGateConfirmation[];
+  status: "confirmed_app" | "pending";
+  confirmed: boolean;
+}
+
+export interface ReviewDetail {
+  pr_ref: string;
+  flow_title: string;
+  gates: ReviewGate[];
+  gate_progress: GateProgress;
+  confirmations: RvGateConfirmation[];
+}
+
+export interface ReviewSummary {
+  pr_ref: string;
+  gate_progress: GateProgress;
+  confirmation_count: number;
+  last_confirmation: {
+    gate_id: string;
+    confirmed_by: string;
+    created_at: string;
+  };
+}
+
 export interface TemplateItem {
   path: string;
   name: string;
@@ -325,6 +421,18 @@ export interface OverviewData {
     red_lines: { number: number; title: string }[];
     gate_count: number;
     stages: { id: string; title: string; gate_numbers: number[] }[];
+    pr_flow: {
+      available: boolean;
+      title: string;
+      gate_count: number;
+      stages: { id: string; title: string; gate_ids: string[] }[];
+    };
+    rv_flow: {
+      available: boolean;
+      title: string;
+      gate_count: number;
+      stages: { id: string; title: string; gate_ids: string[] }[];
+    };
   };
   claims_count: number;
   claims: ClaimSummary[];

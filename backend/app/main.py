@@ -7,7 +7,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import claims, drafts, gates, language, methodology, overview, templates
+from app.api.routes import (
+    claims,
+    drafts,
+    gates,
+    language,
+    methodology,
+    overview,
+    reviews,
+    templates,
+)
 from app.core.config import PROJECT_ROOT, Settings
 from app.core.container import build_services
 
@@ -36,7 +45,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    for module in (overview, methodology, claims, templates, language, drafts, gates):
+    for module in (
+        overview,
+        methodology,
+        claims,
+        reviews,
+        templates,
+        language,
+        drafts,
+        gates,
+    ):
         app.include_router(module.router)
 
     dist = FRONTEND_DIST

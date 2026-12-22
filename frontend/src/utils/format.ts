@@ -88,6 +88,8 @@ export const DRAFT_STATUS_LABELS: Record<string, string> = {
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   gate_confirmed: "记录 Gate 人工确认",
+  pr_gate_confirmed: "记录 PR Gate 人工确认",
+  rv_gate_confirmed: "记录 Review Gate 人工确认",
   draft_created: "新建草稿",
   draft_updated: "更新草稿",
   draft_decision: "记录草稿审核决定",

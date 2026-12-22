@@ -7,6 +7,8 @@ import type {
   LanguageCheckResult,
   MethodologyData,
   OverviewData,
+  ReviewDetail,
+  ReviewSummary,
   TemplateItem,
 } from "./types";
 
@@ -79,6 +81,36 @@ export const api = {
   ) =>
     request<{ confirmation: unknown; claim: ClaimDetail }>(
       `/api/claims/${encodeURIComponent(issue)}/gates/${gate}/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmed_by: confirmedBy, note }),
+      },
+    ),
+  confirmPrGate: (
+    issue: string,
+    gateId: string,
+    confirmedBy: string,
+    note: string,
+  ) =>
+    request<{ confirmation: unknown; claim: ClaimDetail }>(
+      `/api/claims/${encodeURIComponent(issue)}/pr-gates/${encodeURIComponent(gateId)}/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmed_by: confirmedBy, note }),
+      },
+    ),
+  reviews: () =>
+    request<{ items: ReviewSummary[] }>("/api/reviews").then((r) => r.items),
+  review: (prRef: string) =>
+    request<ReviewDetail>(`/api/reviews/${encodeURIComponent(prRef)}`),
+  confirmRvGate: (
+    prRef: string,
+    gateId: string,
+    confirmedBy: string,
+    note: string,
+  ) =>
+    request<{ confirmation: unknown; review: ReviewDetail }>(
+      `/api/reviews/${encodeURIComponent(prRef)}/gates/${encodeURIComponent(gateId)}/confirm`,
       {
         method: "POST",
         body: JSON.stringify({ confirmed_by: confirmedBy, note }),

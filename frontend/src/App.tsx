@@ -15,6 +15,7 @@ import { DraftsPage } from "./pages/DraftsPage";
 import { MethodologyPage } from "./pages/MethodologyPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { ReviewsPage } from "./pages/ReviewsPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
 
 interface NavItem {
@@ -27,8 +28,9 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "总览", icon: "dashboard", end: true, hint: "工作台首页" },
-  { to: "/methodology", label: "方法论", icon: "book", hint: "四条红线与 Gate 0–14" },
-  { to: "/claims", label: "认领工作台", icon: "clipboard", hint: "档案、Gate 台账与理解笔记" },
+  { to: "/methodology", label: "方法论", icon: "book", hint: "三大模块：Issue / 自己的 PR / 审核他人 PR" },
+  { to: "/claims", label: "认领工作台", icon: "clipboard", hint: "模块一档案、Gate 0–14 与 PR 流程台账" },
+  { to: "/reviews", label: "审核他人 PR", icon: "eye", hint: "模块三：RV-0–RV-11 review 台账" },
   { to: "/drafts", label: "草稿审核", icon: "pen", hint: "红线语言检查与人工审核记录" },
   { to: "/templates", label: "模板库", icon: "files", hint: "认领、PR、review 与理解模板" },
 ];
@@ -38,7 +40,16 @@ function resolvePageMeta(pathname: string): { title: string; subtitle: string } 
     return { title: "总览", subtitle: "人主导 · AI 辅助 · 每一步人工确认" };
   }
   if (pathname.startsWith("/methodology")) {
-    return { title: "方法论", subtitle: "流程红线、Gate 0–14、话术规范与发布前审核清单" };
+    return {
+      title: "方法论",
+      subtitle: "三大模块：Issue 认领 · 自己的 PR · 审核他人 PR；红线、话术与发布前审核清单",
+    };
+  }
+  if (pathname.startsWith("/reviews")) {
+    return {
+      title: "审核他人 PR",
+      subtitle: "模块三：先独立理解，再对着代码给出具体、可操作、逐字审核过的建议",
+    };
   }
   if (/^\/claims\/[^/]+/.test(pathname)) {
     return { title: "认领档案", subtitle: "理解链路、上游快照、Gate 台账与溯源日志" };
@@ -163,6 +174,7 @@ export default function App() {
             <Route path="methodology" element={<MethodologyPage />} />
             <Route path="claims" element={<ClaimsPage />} />
             <Route path="claims/:issue" element={<ClaimDetailPage />} />
+            <Route path="reviews" element={<ReviewsPage />} />
             <Route path="drafts" element={<DraftsPage />} />
             <Route path="templates" element={<TemplatesPage />} />
             <Route path="*" element={<NotFoundPage />} />

@@ -10,10 +10,12 @@ import { api } from "../api/client";
 import type {
   ClaimDetail,
   ClaimGate,
+  ClaimPrGate,
   CommentFile,
   CommentSet,
   GateConfirmation,
   MethodologyData,
+  PrGateConfirmation,
   ProvenanceEvent,
   TimelineEvent,
   UnderstandingDoc,
@@ -34,6 +36,10 @@ import {
 } from "../utils/format";
 
 type TabKey = "overview" | "understanding" | "discussion" | "claim-comment" | "provenance";
+
+type ConfirmTarget =
+  | { kind: "gate"; gate: ClaimGate }
+  | { kind: "pr"; gate: ClaimPrGate };
 
 const COMMENT_FILE_LABELS: Record<string, string> = {
   "v2-current.en.md": "当前英文版（GitHub）",
@@ -70,7 +76,7 @@ export function ClaimDetailPage() {
   const [selectedDoc, setSelectedDoc] = useState<string | null>(null);
   const [selectedComment, setSelectedComment] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const [modalGate, setModalGate] = useState<ClaimGate | null>(null);
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [showBots, setShowBots] = useState(false);
 
   const load = useCallback(async () => {
@@ -266,10 +272,29 @@ export function ClaimDetailPage() {
               value={claim.gate_progress.confirmed}
               total={claim.gate_progress.total}
             />
+            {claim.pr_gate_progress && claim.pr_gate_progress.total > 0 && (
+              <div className="hero-progress-pr">
+                <div className="progress-row-head">
+                  <span>
+                    PR 流程进度（{claim.pr_gates[0]?.id}–{claim.pr_gates[claim.pr_gates.length - 1]?.id}）
+                  </span>
+                  <strong>
+                    {claim.pr_gate_progress.confirmed} / {claim.pr_gate_progress.total}
+                  </strong>
+                </div>
+                <ProgressBar
+                  value={claim.pr_gate_progress.confirmed}
+                  total={claim.pr_gate_progress.total}
+                />
+              </div>
+            )}
             <div className="hero-progress-meta">
               <span>已确认 {claim.gate_progress.confirmed}</span>
               <span>待确认 {claim.gate_progress.pending}</span>
               <span>应用内确认记录 {claim.confirmations.length}</span>
+              {claim.pr_gate_progress && claim.pr_gate_progress.total > 0 && (
+                <span>PR 确认记录 {claim.pr_confirmations.length}</span>
+              )}
             </div>
           </div>
           {claim.deadline && (
@@ -349,10 +374,41 @@ export function ClaimDetailPage() {
                     key={gate.gate}
                     gate={gate}
                     title={gateTitles[gate.gate]}
-                    onConfirm={() => setModalGate(gate)}
+                    onConfirm={() => setConfirmTarget({ kind: "gate", gate })}
                   />
                 ))}
               </div>
+
+              {claim.pr_gates.length > 0 && (
+                <>
+                  <div className="ledger-divider" />
+                  <div className="ledger-subhead">
+                    <div>
+                      <div className="card-eyebrow">Pull Request Ledger</div>
+                      <h4>
+                        PR 流程台账（{claim.pr_gates[0].id}–
+                        {claim.pr_gates[claim.pr_gates.length - 1].id}）
+                      </h4>
+                      <p>
+                        独立于 Gate 0–14 的 PR 完整路径：去重、分支与实现、提交与创建 PR、CI 与
+                        review 迭代、合并后复盘。确认同样只写入应用自己的 data/。
+                      </p>
+                    </div>
+                    <span className="section-count">
+                      {claim.pr_gate_progress.confirmed} / {claim.pr_gate_progress.total}
+                    </span>
+                  </div>
+                  <div className="gate-ledger pr-gate-ledger">
+                    {claim.pr_gates.map((gate) => (
+                      <PrGateRow
+                        key={gate.id}
+                        gate={gate}
+                        onConfirm={() => setConfirmTarget({ kind: "pr", gate })}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
             </section>
 
             <details className="card raw-doc">
@@ -795,15 +851,19 @@ export function ClaimDetailPage() {
         </div>
       )}
 
-      {modalGate && (
+      {confirmTarget && (
         <GateConfirmModal
           issue={claim.issue}
-          gate={modalGate}
-          gateTitle={gateTitles[modalGate.gate] ?? "未命名 Gate"}
-          onClose={() => setModalGate(null)}
+          target={confirmTarget}
+          gateTitle={
+            confirmTarget.kind === "pr"
+              ? confirmTarget.gate.title
+              : gateTitles[confirmTarget.gate.gate] ?? "未命名 Gate"
+          }
+          onClose={() => setConfirmTarget(null)}
           onConfirmed={(updatedClaim) => {
             setClaim(updatedClaim);
-            setModalGate(null);
+            setConfirmTarget(null);
           }}
         />
       )}
@@ -870,7 +930,54 @@ function GateRow({
   );
 }
 
-function ConfirmationNote({ confirmation }: { confirmation: GateConfirmation }) {
+function PrGateRow({
+  gate,
+  onConfirm,
+}: {
+  gate: ClaimPrGate;
+  onConfirm: () => void;
+}) {
+  const tone = gate.status === "confirmed_app" ? "success" : "neutral";
+  const label = gate.status === "confirmed_app" ? "应用内已确认" : "待确认";
+
+  return (
+    <div className={`gate-row gate-row-${gate.status} gate-row-pr`}>
+      <div className="gate-row-number gate-row-number-pr">{gate.id}</div>
+      <div className="gate-row-body">
+        <div className="gate-row-head">
+          <div className="gate-row-title">
+            <strong>{gate.title}</strong>
+            <span className="gate-row-sub">
+              {gate.id} · PR 阶段 {gate.stage} · {gate.stage_title}
+            </span>
+          </div>
+          <div className="gate-row-actions">
+            <Badge tone={tone} dot>
+              {label}
+            </Badge>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onConfirm}>
+              <Icon name="check" size={14} />
+              {gate.status === "pending" ? "记录人工确认" : "追加确认记录"}
+            </button>
+          </div>
+        </div>
+        {gate.confirmations.length > 0 && (
+          <div className="gate-confirmations">
+            {gate.confirmations.map((confirmation) => (
+              <ConfirmationNote key={confirmation.id} confirmation={confirmation} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ConfirmationNote({
+  confirmation,
+}: {
+  confirmation: GateConfirmation | PrGateConfirmation;
+}) {
   return (
     <div className="confirmation-note">
       <Icon name="check" size={15} />
@@ -887,13 +994,13 @@ function ConfirmationNote({ confirmation }: { confirmation: GateConfirmation }) 
 
 function GateConfirmModal({
   issue,
-  gate,
+  target,
   gateTitle,
   onClose,
   onConfirmed,
 }: {
   issue: string;
-  gate: ClaimGate;
+  target: ConfirmTarget;
   gateTitle: string;
   onClose: () => void;
   onConfirmed: (claim: ClaimDetail) => void;
@@ -904,6 +1011,10 @@ function GateConfirmModal({
   const [ack, setAck] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const gateLabel =
+    target.kind === "pr" ? target.gate.id : `Gate ${target.gate.gate}`;
+  const contextText =
+    target.kind === "gate" ? target.gate.readme_text : "";
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -922,8 +1033,11 @@ function GateConfirmModal({
     }
     setSubmitting(true);
     try {
-      const result = await api.confirmGate(issue, gate.gate, confirmedBy, note);
-      toast.push(`已记录 Gate ${gate.gate} 的人工确认（仅本地应用状态）`, "success");
+      const result =
+        target.kind === "pr"
+          ? await api.confirmPrGate(issue, target.gate.id, confirmedBy, note)
+          : await api.confirmGate(issue, target.gate.gate, confirmedBy, note);
+      toast.push(`已记录 ${gateLabel} 的人工确认（仅本地应用状态）`, "success");
       onConfirmed(result.claim);
     } catch (err) {
       setError(err instanceof Error ? err.message : "记录失败");
@@ -937,7 +1051,7 @@ function GateConfirmModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label={`记录 Gate ${gate.gate} 人工确认`}
+      aria-label={`记录 ${gateLabel} 人工确认`}
       onClick={() => {
         if (!submitting) onClose();
       }}
@@ -945,7 +1059,7 @@ function GateConfirmModal({
       <form className="modal-card" onClick={(event) => event.stopPropagation()} onSubmit={handleSubmit}>
         <div className="modal-head">
           <div>
-            <div className="card-eyebrow">Human Confirmation · Gate {gate.gate}</div>
+            <div className="card-eyebrow">Human Confirmation · {gateLabel}</div>
             <h3>记录人工确认：{gateTitle}</h3>
           </div>
           <button
@@ -965,10 +1079,10 @@ function GateConfirmModal({
             <strong>不会修改 claims/ 档案，也不会向 GitHub 发布任何内容。</strong>
           </div>
         </div>
-        {gate.readme_text && (
+        {contextText && (
           <div className="modal-gate-context">
             <span className="meta-label">档案当前记录</span>
-            <p>{gate.readme_text}</p>
+            <p>{contextText}</p>
           </div>
         )}
         <label className="field-label" htmlFor="gate-confirmed-by">

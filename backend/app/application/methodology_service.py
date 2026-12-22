@@ -65,6 +65,8 @@ class MethodologyService:
                 "sections": [],
                 "current_state": "",
                 "ledger_markdown": "",
+                "pr_flow": self._empty_flow(),
+                "rv_flow": self._empty_flow(),
             }
 
         title_match = re.search(r"(?m)^#\s+(.+?)\s*$", raw)
@@ -76,6 +78,8 @@ class MethodologyService:
         red_lines = self._parse_red_lines(raw)
         understanding = self._parse_understanding(raw)
         stages, gates = self._parse_stages_and_gates(raw)
+        pr_flow = self._parse_track(raw, 9, "PR")
+        rv_flow = self._parse_track(raw, 10, "RV")
         language_guides, language_raw = self._parse_language(raw)
         checklist_raw = self._section(raw, r"^## 4\.\s*(.+)$")
         checklist = _parse_checkboxes(checklist_raw.get("body", ""))
@@ -100,6 +104,8 @@ class MethodologyService:
             "understanding": understanding,
             "stages": stages,
             "gates": gates,
+            "pr_flow": pr_flow,
+            "rv_flow": rv_flow,
             "language_section": language_raw,
             "language_guides": language_guides,
             "checklist": checklist,
@@ -202,6 +208,69 @@ class MethodologyService:
             )
         gates.sort(key=lambda g: g["number"])
         return stages, gates
+
+    @staticmethod
+    def _empty_flow() -> dict[str, Any]:
+        return {"available": False, "title": "", "intro": "", "stages": [], "gates": []}
+
+    def _parse_track(self, raw: str, section_number: int, prefix: str) -> dict[str, Any]:
+        """Parse a standalone track section: ``### {prefix} 阶段 X`` + ``#### {prefix}-n``.
+
+        Used for the PR submission track (section 9, PR-0...) and the
+        reviewing-others track (section 10, RV-0...). Both are kept separate
+        from the issue-claim Gate 0-14 ledger.
+        """
+        match = re.search(rf"(?m)^##\s+{section_number}\.\s*(.+?)\s*$", raw)
+        if not match:
+            return self._empty_flow()
+        body = _block_until(raw, match.end(), _SECTION2_BOUNDARY)
+        stage_re = re.compile(
+            rf"(?m)^###\s+({prefix}\s*阶段\s+([A-Z])[：:]\s*(.+?))\s*$"
+        )
+        gate_re = re.compile(rf"(?m)^####\s+({prefix}-(\d+))[：:]\s*(.+?)\s*$")
+        stages: list[dict[str, Any]] = []
+        gates: list[dict[str, Any]] = []
+        for stage_match in stage_re.finditer(body):
+            stage_body = _block_until(body, stage_match.end(), _SUBHEADING_BOUNDARY)
+            stage_id = stage_match.group(2)
+            stage_title = stage_match.group(3).strip()
+            stage_gates: list[dict[str, Any]] = []
+            for gate_match in gate_re.finditer(stage_body):
+                gate_id = gate_match.group(1)
+                gate_body = _block_until(
+                    stage_body, gate_match.end(), _GATE_BOUNDARY
+                )
+                gate = {
+                    "id": gate_id,
+                    "number": int(gate_match.group(2)),
+                    "title": gate_match.group(3).strip(),
+                    "stage": stage_id,
+                    "stage_title": stage_title,
+                    "body": gate_body,
+                    "checkboxes": _parse_checkboxes(gate_body),
+                    "anchor": gate_id.lower(),
+                }
+                stage_gates.append(gate)
+                gates.append(gate)
+            intro = stage_body.split(f"#### {prefix}-", 1)[0].strip()
+            stages.append(
+                {
+                    "id": stage_id,
+                    "title": stage_title,
+                    "heading": stage_match.group(1).strip(),
+                    "intro": intro,
+                    "gates": stage_gates,
+                }
+            )
+        gates.sort(key=lambda g: g["number"])
+        intro = body.split(f"### {prefix} 阶段", 1)[0].strip()
+        return {
+            "available": bool(gates),
+            "title": match.group(1).strip(),
+            "intro": intro,
+            "stages": stages,
+            "gates": gates,
+        }
 
     def _parse_language(
         self, raw: str

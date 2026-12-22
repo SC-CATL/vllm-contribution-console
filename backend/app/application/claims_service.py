@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from app.application.methodology_service import MethodologyService
 from app.infrastructure.state_store import StateStore
 from app.infrastructure.workspace_repository import WorkspaceRepository
 
@@ -31,9 +32,15 @@ def _first_heading(text: str, fallback: str) -> str:
 class ClaimsService:
     """Read-only view over ``claims/<issue>/`` archives plus app confirmations."""
 
-    def __init__(self, repo: WorkspaceRepository, store: StateStore) -> None:
+    def __init__(
+        self,
+        repo: WorkspaceRepository,
+        store: StateStore,
+        methodology: MethodologyService | None = None,
+    ) -> None:
         self.repo = repo
         self.store = store
+        self.methodology = methodology or MethodologyService(repo)
 
     # ── public API ───────────────────────────────────────────────────────
 
@@ -62,6 +69,7 @@ class ClaimsService:
         )
         provenance = self._load_provenance(claim_dir / "provenance.jsonl")
         gates, gate_progress = self._build_gates(readme, issue)
+        pr_gates, pr_gate_progress, pr_confirmations = self._build_pr_gates(issue)
         understanding = self._load_understanding(claim_dir / "understanding")
         comment_sets = self._load_comment_sets(claim_dir / "comments")
         drafts = self._load_local_drafts(claim_dir / "drafts")
@@ -90,6 +98,7 @@ class ClaimsService:
             "claim_status": metadata.get("当前认领状态", ""),
             "deadline": metadata.get("冷静期检查时间", ""),
             "gate_progress": gate_progress,
+            "pr_gate_progress": pr_gate_progress,
             "last_provenance": provenance[-1] if provenance else None,
             "understanding_count": len(understanding),
         }
@@ -109,6 +118,9 @@ class ClaimsService:
             "gates": gates,
             "gate_progress": gate_progress,
             "confirmations": self.store.list_confirmations(issue),
+            "pr_gates": pr_gates,
+            "pr_gate_progress": pr_gate_progress,
+            "pr_confirmations": pr_confirmations,
             "provenance": provenance,
             "understanding": understanding,
             "comments": comment_sets,
@@ -170,6 +182,7 @@ class ClaimsService:
             "claim_status",
             "deadline",
             "gate_progress",
+            "pr_gate_progress",
             "last_provenance",
             "understanding_count",
         ]
@@ -286,6 +299,51 @@ class ClaimsService:
             "pending": total - confirmed_count,
         }
         return gates, progress
+
+    def _build_pr_gates(
+        self, issue: str
+    ) -> tuple[list[dict[str, Any]], dict[str, int], list[dict[str, Any]]]:
+        """Merge PR-track gate definitions with app-owned PR confirmations.
+
+        The numeric Gate 0-14 ledger stays independent; PR gates (PR-0, ...)
+        are parsed from the methodology document and tracked separately.
+        """
+        flow = self.methodology.load().get("pr_flow") or {}
+        definitions = flow.get("gates", [])
+        confirmations = self.store.list_pr_confirmations(issue)
+        by_gate: dict[str, list[dict[str, Any]]] = {}
+        for confirmation in confirmations:
+            by_gate.setdefault(str(confirmation["gate_id"]), []).append(confirmation)
+
+        items: list[dict[str, Any]] = []
+        confirmed_count = 0
+        for definition in definitions:
+            gate_id = definition["id"]
+            gate_confirmations = by_gate.get(gate_id, [])
+            is_confirmed = bool(gate_confirmations)
+            if is_confirmed:
+                confirmed_count += 1
+            items.append(
+                {
+                    "id": gate_id,
+                    "number": definition["number"],
+                    "title": definition["title"],
+                    "stage": definition["stage"],
+                    "stage_title": definition["stage_title"],
+                    "anchor": definition["anchor"],
+                    "app_confirmed": is_confirmed,
+                    "confirmations": gate_confirmations,
+                    "status": "confirmed_app" if is_confirmed else "pending",
+                    "confirmed": is_confirmed,
+                }
+            )
+        total = len(items)
+        progress = {
+            "total": total,
+            "confirmed": confirmed_count,
+            "pending": total - confirmed_count,
+        }
+        return items, progress, confirmations
 
     def _load_provenance(self, path: Path) -> list[dict[str, Any]]:
         if not path.is_file():
