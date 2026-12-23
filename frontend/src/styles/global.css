@@ -92,18 +92,58 @@ pre code {
 /* ── shell ─────────────────────────────────────────────────────────── */
 
 .app-shell {
+  --topbar-h: 72px;
   display: flex;
+  flex-direction: column;
   min-height: 100vh;
 }
 
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--topbar-h);
+  padding: 0 24px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.topbar-brand {
+  flex: 0 0 228px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-right: 16px;
+  border-right: 1px solid var(--line);
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+.app-body {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  min-height: 0;
+}
+
 .sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
+  position: sticky;
+  top: var(--topbar-h);
   z-index: 50;
+  flex: 0 0 252px;
   width: 252px;
+  height: calc(100vh - var(--topbar-h));
   display: flex;
   flex-direction: column;
-  padding: 22px 16px 16px;
+  padding: 18px 16px 16px;
   overflow-y: auto;
   color: #cbd5e1;
   background: linear-gradient(180deg, #0b1220 0%, #101b31 100%);
@@ -120,31 +160,43 @@ pre code {
   display: grid;
   place-items: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   color: #fff;
   background: linear-gradient(135deg, #4361ee 0%, #2f54d8 60%, #1e3a8a 100%);
-  box-shadow: 0 6px 16px rgba(47, 84, 216, 0.4);
+  box-shadow: 0 5px 14px rgba(47, 84, 216, 0.32);
 }
 
 .brand-name {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: #fff;
+  color: var(--ink);
+  white-space: nowrap;
 }
 
 .brand-sub {
   font-size: 11.5px;
-  color: #94a3b8;
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 30px;
+  margin-top: 2px;
+}
+
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-section-spaced {
+  margin-top: 18px;
 }
 
 .nav-section-label {
@@ -231,47 +283,42 @@ pre code {
 .main-area {
   flex: 1;
   min-width: 0;
-  margin-left: 252px;
+  min-height: calc(100vh - var(--topbar-h));
   display: flex;
   flex-direction: column;
 }
 
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 32px;
-  background: rgba(243, 245, 248, 0.88);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid rgba(228, 231, 236, 0.8);
-}
-
-.topbar-left {
+.topbar-page {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.topbar-page-text {
   min-width: 0;
 }
 
 .topbar-title {
   margin: 0;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 
 .topbar-subtitle {
-  margin: 2px 0 0;
-  font-size: 12.5px;
+  margin: 1px 0 0;
+  font-size: 12px;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar-right {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -297,6 +344,37 @@ pre code {
   border-color: var(--line);
   background: #fff;
   color: var(--muted);
+}
+
+.github-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.github-link-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(47, 84, 216, 0.12);
+  text-decoration: none;
+}
+
+.github-link-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
 }
 
 .mobile-menu-btn {

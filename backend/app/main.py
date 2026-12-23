@@ -14,6 +14,7 @@ from app.api.routes import (
     language,
     methodology,
     overview,
+    prs,
     reviews,
     templates,
 )
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         overview,
         methodology,
         claims,
+        prs,
         reviews,
         templates,
         language,

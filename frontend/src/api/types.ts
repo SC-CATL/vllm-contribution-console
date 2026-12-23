@@ -374,6 +374,47 @@ export interface ReviewGate {
   confirmed: boolean;
 }
 
+export interface PrTrackGateConfirmation {
+  id: number;
+  pr_ref: string;
+  gate_id: string;
+  confirmed_by: string;
+  note: string;
+  created_at: string;
+}
+
+export interface PrTrackGate {
+  id: string;
+  number: number;
+  title: string;
+  stage: string;
+  stage_title: string;
+  anchor: string;
+  app_confirmed: boolean;
+  confirmations: PrTrackGateConfirmation[];
+  status: "confirmed_app" | "pending";
+  confirmed: boolean;
+}
+
+export interface PrTrackDetail {
+  pr_ref: string;
+  flow_title: string;
+  gates: PrTrackGate[];
+  gate_progress: GateProgress;
+  confirmations: PrTrackGateConfirmation[];
+}
+
+export interface PrTrackSummary {
+  pr_ref: string;
+  gate_progress: GateProgress;
+  confirmation_count: number;
+  last_confirmation: {
+    gate_id: string;
+    confirmed_by: string;
+    created_at: string;
+  };
+}
+
 export interface ReviewDetail {
   pr_ref: string;
   flow_title: string;

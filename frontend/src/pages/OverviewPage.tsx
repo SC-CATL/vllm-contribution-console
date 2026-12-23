@@ -21,6 +21,9 @@ function auditSummary(entry: AuditEntry): string {
   if (entry.action === "rv_gate_confirmed") {
     return `PR ${String(detail.pr_ref ?? "—")} · ${String(detail.gate_id ?? "RV-?")} · 确认人 ${detail.confirmed_by ?? "—"}`;
   }
+  if (entry.action === "pr_track_gate_confirmed") {
+    return `PR ${String(detail.pr_ref ?? "—")} · ${String(detail.gate_id ?? "PR-?")} · 确认人 ${detail.confirmed_by ?? "—"}`;
+  }
   if (entry.action.startsWith("draft_")) {
     const id = detail.draft_id ?? detail.id ?? "";
     const extra =
@@ -62,52 +65,40 @@ export function OverviewPage() {
 
   return (
     <div className="page-stack">
-      <section className="hero-panel">
-        <div className="hero-content">
+      <section className="card overview-toolbar">
+        <div className="overview-toolbar-main">
           <div className="eyebrow">
-            <Icon name="spark" size={14} />
+            <Icon name="shield" size={14} />
             人主导 · AI 辅助 · 人工确认
           </div>
-          <h2>把开源贡献过程，变成可核对、可复盘的工作流</h2>
           <p>
-            这里沉淀 vLLM 贡献方法论、认领档案、Gate 人工确认记录与发布前草稿审核。
-            自动检查只做提醒，任何对外发布都必须由人逐字审核并明确同意。
+            沉淀 vLLM 贡献方法论、认领档案、三模块人工确认与草稿审核；自动检查只做提醒，对外发布必须先由人逐字审核。
           </p>
-          <div className="hero-actions">
-            <Link to="/methodology" className="btn btn-primary">
-              <Icon name="book" size={16} />
-              查看方法论
-            </Link>
-            {active ? (
-              <Link to={`/claims/${active.issue}`} className="btn btn-secondary">
-                <Icon name="clipboard" size={16} />
-                打开 #{active.issue} 档案
-              </Link>
-            ) : (
-              <Link to="/claims" className="btn btn-secondary">
-                <Icon name="clipboard" size={16} />
-                认领工作台
-              </Link>
-            )}
-            <Link to="/drafts" className="btn btn-ghost">
-              <Icon name="pen" size={16} />
-              审核草稿
-            </Link>
-          </div>
         </div>
-        <div className="hero-mark" aria-hidden="true">
-          <div className="hero-mark-ring ring-outer" />
-          <div className="hero-mark-ring ring-inner" />
-          <Icon name="shield" size={54} strokeWidth={1.5} />
+        <div className="overview-toolbar-actions">
+          <Link to="/methodology" className="btn btn-secondary btn-sm">
+            <Icon name="book" size={15} />
+            方法论
+          </Link>
+          <Link
+            to={active ? `/modules/issue?issue=${encodeURIComponent(active.issue)}` : "/modules/issue"}
+            className="btn btn-primary btn-sm"
+          >
+            <Icon name="flag" size={15} />
+            {active ? `继续 #${active.issue} 流程` : "进入 Issue 认领"}
+          </Link>
+          <Link to="/drafts" className="btn btn-ghost btn-sm">
+            <Icon name="pen" size={15} />
+            草稿审核
+          </Link>
         </div>
       </section>
 
-      <div className="notice notice-danger">
-        <Icon name="shield" size={18} />
+      <div className="notice notice-danger notice-compact">
+        <Icon name="shield" size={16} />
         <div>
           <strong>社区语言红线：</strong>
-          所有公开文字必须谦虚、克制、尊重，禁止命令、催促、对抗或情绪化表达；任何评论、PR
-          或回复发布前，必须由人工逐字审核并明确说「可以发布」。
+          公开文字必须谦虚、克制、尊重；任何评论、PR 或回复发布前，必须由人工逐字审核并明确同意。
         </div>
       </div>
 
@@ -232,8 +223,11 @@ export function OverviewPage() {
                   />
                 </div>
               )}
-              <Link to={`/claims/${active.issue}`} className="btn btn-secondary btn-block">
-                查看档案、Gate 台账与理解笔记
+              <Link
+                to={`/modules/issue?issue=${encodeURIComponent(active.issue)}`}
+                className="btn btn-secondary btn-block"
+              >
+                继续认领流程链
                 <Icon name="arrowRight" size={15} />
               </Link>
             </>
@@ -277,105 +271,45 @@ export function OverviewPage() {
       <section className="card">
         <div className="card-header">
           <div>
-            <div className="card-eyebrow">流程导航</div>
-            <h3 className="card-title">三大模块：Issue 认领 · 自己的 PR · 审核他人 PR</h3>
+            <div className="card-eyebrow">流程入口</div>
+            <h3 className="card-title">三大模块</h3>
           </div>
           <Link to="/methodology" className="btn btn-ghost btn-sm">
-            完整流程
+            方法论原文
             <Icon name="chevronRight" size={14} />
           </Link>
         </div>
-        <div className="stage-strip-label">
-          <span className="module-badge">模块一</span>
-          <span>Issue 认领完整流程（Gate 0–14）</span>
+        <div className="overview-modules-grid">
+          <Link to="/modules/issue" className="overview-module-card">
+            <span className="module-badge">模块一</span>
+            <strong>Issue 认领</strong>
+            <span className="overview-module-meta">
+              Gate 0–14 · {data.methodology.stages.length} 个阶段 · 当前{" "}
+              {active ? `${active.gate_progress.confirmed}/${active.gate_progress.total}` : "未选择档案"}
+            </span>
+            <Icon name="arrowRight" size={15} />
+          </Link>
+          <Link to="/modules/pr" className="overview-module-card">
+            <span className="module-badge module-badge-pr">模块二</span>
+            <strong>自己的 PR 提交</strong>
+            <span className="overview-module-meta">
+              {data.methodology.pr_flow.available
+                ? `PR-0–PR-${data.methodology.pr_flow.gate_count - 1} · ${data.methodology.pr_flow.stages.length} 个阶段 · 独立 PR 跟踪`
+                : "方法论未包含 PR 流程"}
+            </span>
+            <Icon name="arrowRight" size={15} />
+          </Link>
+          <Link to="/modules/review" className="overview-module-card">
+            <span className="module-badge module-badge-rv">模块三</span>
+            <strong>审核他人 PR 与建议</strong>
+            <span className="overview-module-meta">
+              {data.methodology.rv_flow.available
+                ? `RV-0–RV-${data.methodology.rv_flow.gate_count - 1} · ${data.methodology.rv_flow.stages.length} 个阶段 · 先独立理解`
+                : "方法论未包含审核流程"}
+            </span>
+            <Icon name="arrowRight" size={15} />
+          </Link>
         </div>
-        <div className="stage-strip">
-          {data.methodology.stages.map((stage) => (
-            <Link
-              key={stage.id}
-              to={`/methodology#stage-${stage.id}`}
-              className="stage-chip"
-            >
-              <span className="stage-chip-letter">{stage.id}</span>
-              <span className="stage-chip-title">{stage.title}</span>
-              <span className="stage-chip-gates">
-                Gate {stage.gate_numbers[0]}–{stage.gate_numbers[stage.gate_numbers.length - 1]}
-              </span>
-            </Link>
-          ))}
-        </div>
-        {data.methodology.pr_flow.available && (
-          <>
-            <div className="stage-strip-divider">
-              <span className="stage-strip-label">
-                <span className="module-badge module-badge-pr">模块二</span>
-                <span>
-                  自己的 PR 提交（PR-0–PR-{data.methodology.pr_flow.gate_count - 1}）· 适用于任何要提交的 PR
-                </span>
-              </span>
-              <Link to="/methodology#pr-flow" className="btn btn-ghost btn-sm">
-                查看 PR 流程
-                <Icon name="chevronRight" size={14} />
-              </Link>
-            </div>
-            <div className="stage-strip">
-              {data.methodology.pr_flow.stages
-                .filter((stage) => stage.gate_ids.length > 0)
-                .map((stage) => (
-                  <Link
-                    key={`pr-${stage.id}`}
-                    to={`/methodology#${stage.gate_ids[0]}`}
-                    className="stage-chip stage-chip-pr"
-                  >
-                    <span className="stage-chip-letter stage-chip-letter-pr">PR {stage.id}</span>
-                    <span className="stage-chip-title">{stage.title}</span>
-                    <span className="stage-chip-gates">
-                      {stage.gate_ids[0]}–{stage.gate_ids[stage.gate_ids.length - 1]}
-                    </span>
-                  </Link>
-                ))}
-            </div>
-          </>
-        )}
-        {data.methodology.rv_flow.available && (
-          <>
-            <div className="stage-strip-divider">
-              <span className="stage-strip-label">
-                <span className="module-badge module-badge-rv">模块三</span>
-                <span>
-                  审核他人 PR 与建议（RV-0–RV-{data.methodology.rv_flow.gate_count - 1}）· 先独立理解，再写判断
-                </span>
-              </span>
-              <div className="stage-strip-actions">
-                <Link to="/reviews" className="btn btn-ghost btn-sm">
-                  打开 Review 台账
-                  <Icon name="chevronRight" size={14} />
-                </Link>
-                <Link to="/methodology#rv-flow" className="btn btn-ghost btn-sm">
-                  查看流程
-                  <Icon name="chevronRight" size={14} />
-                </Link>
-              </div>
-            </div>
-            <div className="stage-strip">
-              {data.methodology.rv_flow.stages
-                .filter((stage) => stage.gate_ids.length > 0)
-                .map((stage) => (
-                  <Link
-                    key={`rv-${stage.id}`}
-                    to={`/methodology#${stage.gate_ids[0]}`}
-                    className="stage-chip stage-chip-rv"
-                  >
-                    <span className="stage-chip-letter stage-chip-letter-rv">RV {stage.id}</span>
-                    <span className="stage-chip-title">{stage.title}</span>
-                    <span className="stage-chip-gates">
-                      {stage.gate_ids[0]}–{stage.gate_ids[stage.gate_ids.length - 1]}
-                    </span>
-                  </Link>
-                ))}
-            </div>
-          </>
-        )}
       </section>
 
       <section className="card">

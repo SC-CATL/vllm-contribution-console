@@ -7,6 +7,8 @@ import type {
   LanguageCheckResult,
   MethodologyData,
   OverviewData,
+  PrTrackDetail,
+  PrTrackSummary,
   ReviewDetail,
   ReviewSummary,
   TemplateItem,
@@ -94,6 +96,23 @@ export const api = {
   ) =>
     request<{ confirmation: unknown; claim: ClaimDetail }>(
       `/api/claims/${encodeURIComponent(issue)}/pr-gates/${encodeURIComponent(gateId)}/confirm`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmed_by: confirmedBy, note }),
+      },
+    ),
+  prs: () =>
+    request<{ items: PrTrackSummary[] }>("/api/prs").then((r) => r.items),
+  prTrack: (prRef: string) =>
+    request<PrTrackDetail>(`/api/prs/${encodeURIComponent(prRef)}`),
+  confirmPrTrackGate: (
+    prRef: string,
+    gateId: string,
+    confirmedBy: string,
+    note: string,
+  ) =>
+    request<{ confirmation: unknown; pr: PrTrackDetail }>(
+      `/api/prs/${encodeURIComponent(prRef)}/gates/${encodeURIComponent(gateId)}/confirm`,
       {
         method: "POST",
         body: JSON.stringify({ confirmed_by: confirmedBy, note }),

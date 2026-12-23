@@ -3,8 +3,10 @@
 一个本地运行的 B/S 贡献工作台，把本地贡献工作区里的方法论、模板与认领档案沉淀成可视化、可操作的应用：
 
 - **方法论中心**：从 `claim-process.md` 实时解析四条红线、理解验收标准与**三大模块**——**模块一 Issue 认领**（5 个阶段、Gate 0–14）、**模块二 自己的 PR 提交**（5 个阶段、PR-0–PR-13）、**模块三 审核他人 PR 与建议**（5 个阶段、RV-0–RV-11）——以及语言规范、发布前审核清单、归档规范、台账与当前状态。不复制第二份事实来源。
-- **认领工作台（模块一 / 二）**：只读展示 `claims/<issue>/` 档案（README、上游 issue/评论/时间线快照、认领评论中英文与 diff、理解笔记 00–08、溯源日志 `provenance.jsonl`），并提供 Gate 0–14 与 PR-0–PR-13 的人工确认表单与分开统计的进度。
-- **审核他人 PR（模块三）**：输入 PR 编号或简短标识（如 `75001`、`pr-75001`），按 RV-0–RV-11 记录人工确认要点、进度与台账；只写应用自己的数据库，不访问 GitHub、不发布任何 review 评论。
+- **流程链模块（三大模块统一交互）**：左侧导航按三大模块展开为可交互流程链（阶段 → Gate），每个阶段与 Gate 都有对应页面；页面按上下文（认领 `issue` / 自己的 PR `pr_ref` / 待审核 PR `pr_ref`）展示方法论原文、进度、人工确认记录，并提供只追加的人工确认。
+- **认领工作台（模块一）**：按 `claims/<issue>/` 档案上下文记录 Gate 0–14 人工确认；完整档案（README、上游快照、认领评论、理解笔记、溯源日志）在模块一的档案页只读展示。
+- **自己的 PR（模块二）**：独立 PR 跟踪，不依赖 issue 认领；按 `pr_ref` 记录 PR-0–PR-13 人工确认与进度。
+- **审核他人 PR（模块三）**：按 `pr_ref` 记录 RV-0–RV-11 人工确认与进度；只写应用自己的数据库，不访问 GitHub、不发布任何 review 评论。
 - **草稿审核**：本地创建/编辑草稿，自动运行红线语言检查（命令/催促/对抗/情绪化、过度断言、敏感信息），生成发布前审核清单，并记录人工「批准 / 退回 / 重置」决定。
 - **模板库**：只读浏览并复制 `templates/` 下的沟通、PR、Review 与理解笔记模板（共 16 个）。
 
@@ -185,7 +187,10 @@ python -m pytest -q -m "not integration"
 | GET | `/api/claims/{issue}` | 单个认领完整档案（含 Gate 0–14 与 PR 流程台账及确认合并） |
 | GET | `/api/claims/{issue}/file?path=...` | 只读读取档案内文件（含 SHA-256 与 BOM 标记） |
 | POST | `/api/claims/{issue}/gates/{gate}/confirm` | 记录 Gate 0–14 人工确认（仅应用数据库） |
-| POST | `/api/claims/{issue}/pr-gates/{gate_id}/confirm` | 记录 PR-0–PR-13 人工确认（仅应用数据库） |
+| POST | `/api/claims/{issue}/pr-gates/{gate_id}/confirm` | 记录与认领档案关联的 PR-0–PR-13 人工确认（兼容旧档案） |
+| GET | `/api/prs` | 独立跟踪中的自己的 PR 列表与进度摘要 |
+| GET | `/api/prs/{pr_ref}` | 某个自己的 PR 的 PR-0–PR-13 台账（无确认时返回预览） |
+| POST | `/api/prs/{pr_ref}/gates/{gate_id}/confirm` | 记录独立 PR 的 PR-0–PR-13 人工确认（仅应用数据库） |
 | GET | `/api/reviews` | 跟踪中的 Review 他人 PR 列表与进度摘要 |
 | GET | `/api/reviews/{pr_ref}` | 某个 PR 标识的 RV-0–RV-11 审核台账（无确认时返回预览） |
 | POST | `/api/reviews/{pr_ref}/gates/{gate_id}/confirm` | 记录 RV-0–RV-11 人工确认（仅应用数据库） |

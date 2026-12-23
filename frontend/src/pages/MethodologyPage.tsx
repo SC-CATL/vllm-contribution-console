@@ -108,7 +108,6 @@ export function MethodologyPage() {
               <Icon name="book" size={14} />
               方法论文档 · {data.filename}
             </div>
-            <h2>{data.title}</h2>
           </div>
           <span className="version-pill">版本 {data.version}</span>
         </div>
@@ -128,61 +127,6 @@ export function MethodologyPage() {
             </button>
           ))}
         </div>
-      </section>
-
-      <section className="module-grid" aria-label="三大模块">
-        <button type="button" className="card module-card" onClick={() => scrollTo("gates")}>
-          <div className="module-card-head">
-            <span className="module-badge">模块一</span>
-            <Icon name="flag" size={18} />
-          </div>
-          <h3>Issue 认领</h3>
-          <p>选题、理解、认领、冷静期、人在场修复、提交与 PR 衔接、复盘。</p>
-          <div className="module-card-foot">
-            <span className="module-gates">Gate 0–14 · {data.stages.length} 个阶段</span>
-            <Icon name="arrowRight" size={15} />
-          </div>
-        </button>
-        <button
-          type="button"
-          className="card module-card module-card-pr"
-          onClick={() => scrollTo("pr-flow")}
-        >
-          <div className="module-card-head">
-            <span className="module-badge module-badge-pr">模块二</span>
-            <Icon name="git" size={18} />
-          </div>
-          <h3>自己的 PR 提交</h3>
-          <p>去重与范围、分支与实现、本地验证、commit 与 PR 逐字审核、CI 与 review 迭代、合并复盘。</p>
-          <div className="module-card-foot">
-            <span className="module-gates">
-              {data.pr_flow.available
-                ? `PR-0–PR-${data.pr_flow.gates.length - 1} · ${data.pr_flow.stages.length} 个阶段`
-                : "文档未包含 PR 流程"}
-            </span>
-            <Icon name="arrowRight" size={15} />
-          </div>
-        </button>
-        <button
-          type="button"
-          className="card module-card module-card-rv"
-          onClick={() => scrollTo("rv-flow")}
-        >
-          <div className="module-card-head">
-            <span className="module-badge module-badge-rv">模块三</span>
-            <Icon name="eye" size={18} />
-          </div>
-          <h3>审核他人 PR 与建议</h3>
-          <p>独立理解、代码与测试审查、评论草稿逐字审核、跟进分歧、增量复审、复盘与持续贡献。</p>
-          <div className="module-card-foot">
-            <span className="module-gates">
-              {data.rv_flow.available
-                ? `RV-0–RV-${data.rv_flow.gates.length - 1} · ${data.rv_flow.stages.length} 个阶段`
-                : "文档未包含审核流程"}
-            </span>
-            <Icon name="arrowRight" size={15} />
-          </div>
-        </button>
       </section>
 
       <section id="red-lines" className="section-block">

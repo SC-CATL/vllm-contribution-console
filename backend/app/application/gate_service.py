@@ -53,6 +53,25 @@ class GateService:
             raise InvalidGateError("confirmed_by is required")
         return self.store.add_pr_confirmation(issue, gate_id, confirmed_by, note)
 
+    def list_pr_track_confirmations(
+        self, pr_ref: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self.store.list_pr_track_confirmations(pr_ref)
+
+    def confirm_pr_track(
+        self, pr_ref: str, gate_id: str, confirmed_by: str, note: str
+    ) -> dict[str, Any]:
+        match = _PR_GATE_RE.match(gate_id or "")
+        if not match or int(match.group(1)) > self.MAX_PR_GATE:
+            raise InvalidGateError("gate_id must look like PR-<number> (0-99)")
+        if not pr_ref.strip():
+            raise InvalidGateError("pr_ref is required")
+        if not confirmed_by.strip():
+            raise InvalidGateError("confirmed_by is required")
+        return self.store.add_pr_track_confirmation(
+            pr_ref, gate_id, confirmed_by, note
+        )
+
     def list_rv_confirmations(self, pr_ref: str | None = None) -> list[dict[str, Any]]:
         return self.store.list_rv_confirmations(pr_ref)
 
