@@ -73,6 +73,13 @@ If that is okay with you, I would be glad to help.
 
 - [ ] 测试已运行并通过
 
+### 模块一 → 模块二 承接规则：复现是硬门槛（Issue → PR）
+
+进入自己的 PR 之前必须先复现问题并留下可核对证据。
+
+- [ ] 已有可重跑的复现脚本或失败测试
+- [ ] 已保存真实输出、环境与 base commit
+
 ---
 
 ## 4. 发布前审核清单
@@ -277,8 +284,8 @@ def build_synthetic_workspace(root: Path) -> Path:
         "# Issue 摘要\n\n已填写的笔记，没有占位注释。\n",
     )
     write_text(
-        claim / "understanding" / "05-human-summary.md",
-        "# 我的理解\n\n<!-- PLACEHOLDER: 请用自己的话填写 -->\n",
+        claim / "understanding" / "05-ai-standard-answer.md",
+        "# AI 标准答案\n\n<!-- PLACEHOLDER: 等待 AI 标准答案与人工理解确认 -->\n",
     )
     write_text(
         claim / "understanding" / "06-filled.md",

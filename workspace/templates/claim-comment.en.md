@@ -7,7 +7,7 @@ My initial, very rough idea (open to feedback):
 - <only include points the human has understood and approved>
 - <keep it short; no commitments on timeline or design>
 
-I'll hold off on starting for a day to give you and others time to respond. If there are no objections by then, I'll check back here before beginning. Thanks!
+I'll hold off on starting for 18–24 hours to give you and others time to respond. If there are no objections by then, I'll check back here before beginning. Thanks!
 
 <!--
 Before posting:

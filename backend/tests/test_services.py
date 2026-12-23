@@ -155,6 +155,15 @@ def test_methodology_parses_synthetic_document(synthetic_workspace: Path) -> Non
     assert "00-understanding.md" in rv_flow["gates"][1]["body"]
     assert len(rv_flow["gates"]) == 2
 
+    # Issue -> PR handoff rule (reproduction is a hard gate).
+    handoff = data["handoff"]
+    assert handoff["title"] == "模块一 → 模块二 承接规则：复现是硬门槛（Issue → PR）"
+    assert "进入自己的 PR 之前必须先复现问题并留下可核对证据" in handoff["body"]
+    assert "已有可重跑的复现脚本或失败测试" in handoff["body"]
+    # The handoff rule must not leak into the Gate 3 body.
+    gate3 = next(gate for gate in data["gates"] if gate["number"] == 3)
+    assert "承接规则" not in gate3["body"]
+
 
 def test_methodology_missing_file_is_reported_as_unavailable(empty_workspace: Path) -> None:
     data = MethodologyService(WorkspaceRepository(empty_workspace)).load()
@@ -177,6 +186,7 @@ def test_methodology_missing_file_is_reported_as_unavailable(empty_workspace: Pa
         "stages": [],
         "gates": [],
     }
+    assert data["handoff"] == {"title": "", "body": ""}
 
 
 # ── TemplateService ─────────────────────────────────────────────────────

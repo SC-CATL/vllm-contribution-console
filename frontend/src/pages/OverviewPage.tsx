@@ -157,7 +157,7 @@ export function OverviewPage() {
             <div className="stat-label">理解笔记</div>
             <div className="stat-value">{active ? active.understanding_count : 0}</div>
             <div className="stat-hint">
-              {active ? "含需本人填写的 05-human-summary" : "等待创建"}
+              {active ? "含 AI 标准答案 05-ai-standard-answer" : "等待创建"}
             </div>
           </div>
         </div>

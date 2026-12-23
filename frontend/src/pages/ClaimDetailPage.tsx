@@ -177,6 +177,9 @@ export function ClaimDetailPage() {
   const deadline = formatDeadline(claim.deadline);
   const humanDoc = claim.understanding.find((doc) => doc.name.startsWith("05-"));
   const humanFilled = Boolean(humanDoc?.filled);
+  const gate1Confirmed = Boolean(
+    claim.gates.find((gate) => gate.gate === 1)?.confirmed,
+  );
   const understandingDraftCount = claim.understanding.filter((doc) => !doc.filled).length;
   const selectedDocData: UnderstandingDoc | undefined = claim.understanding.find(
     (doc) => doc.name === selectedDoc,
@@ -322,16 +325,33 @@ export function ClaimDetailPage() {
               <Icon name="alert" size={16} />
               <span>
                 <strong>理解验收待完成：</strong>
-                <code>05-human-summary.md</code> 需由本人用自己的话填写。
+                AI 标准答案 <code>{humanDoc?.name ?? "05-ai-standard-answer.md"}</code>{" "}
+                尚未补全或仍含占位注释。
               </span>
               <Icon name="chevronRight" size={15} />
             </button>
           )}
-          {humanFilled && (
+          {humanFilled && !gate1Confirmed && (
+            <button
+              type="button"
+              className="mini-alert mini-alert-warning"
+              onClick={() => setTab("understanding")}
+            >
+              <Icon name="alert" size={16} />
+              <span>
+                <strong>理解确认待完成：</strong>
+                AI 标准答案已生成；请完整阅读 <code>05-ai-standard-answer.md</code>{" "}
+                与依据，有疑问先提出，理解后在 Gate 1 记录人工理解确认。
+              </span>
+              <Icon name="chevronRight" size={15} />
+            </button>
+          )}
+          {humanFilled && gate1Confirmed && (
             <div className="mini-alert mini-alert-success">
               <Icon name="check" size={16} />
               <span>
-                理解复述已填写；待填写笔记 {understandingDraftCount} 篇。
+                Gate 1 人工理解确认已完成；含占位注释的理解笔记{" "}
+                {understandingDraftCount} 篇。
               </span>
             </div>
           )}
@@ -548,7 +568,7 @@ export function ClaimDetailPage() {
                     <span className="doc-nav-name">{doc.title}</span>
                     <span className="doc-nav-file">{doc.name}</span>
                   </span>
-                  {doc.human_required && <span className="doc-dot doc-dot-amber" title="需本人填写" />}
+                  {doc.human_required && <span className="doc-dot doc-dot-amber" title="需人工阅读确认" />}
                   {!doc.filled && !doc.human_required && (
                     <span className="doc-dot doc-dot-muted" title="含模板占位注释" />
                   )}
@@ -568,7 +588,7 @@ export function ClaimDetailPage() {
                     <div className="card-eyebrow">
                       {selectedDocData.name}
                       {selectedDocData.human_required && (
-                        <Badge tone="warning">必须由本人填写</Badge>
+                        <Badge tone="warning">AI 标准答案 · 需人工理解确认</Badge>
                       )}
                       {!selectedDocData.filled && !selectedDocData.human_required && (
                         <Badge tone="neutral">含占位注释</Badge>
@@ -582,8 +602,10 @@ export function ClaimDetailPage() {
                   <div className="notice notice-warning notice-inline">
                     <Icon name="user" size={17} />
                     <div>
-                      本文件是理解验收的核心记录，必须由<strong>本人用自己的话</strong>填写；
-                      AI 只能提示遗漏或指出与源码不一致之处，不得代写核心内容。
+                      本文件是理解验收的 <strong>AI 标准答案</strong>
+                      （逐条回答 7 个理解问题并附依据，区分事实 / 推断 / 未验证）。
+                      请完整阅读并核对；有疑问先提出，理解后由你明确确认。
+                      <strong>确认不等于点同意</strong>，而是确认已理解并愿意负责；人工确认记录在 Gate 1 中。
                     </div>
                   </div>
                 )}
@@ -1024,7 +1046,7 @@ function GateConfirmModal({
       return;
     }
     if (note.trim().length < 4) {
-      setError("请用自己的话写下确认要点（至少 4 个字），而不是只点同意。");
+      setError("请写下本次确认的要点（至少 4 个字）；可引用或概括 AI 标准答案，也欢迎用自己的话说明。");
       return;
     }
     if (!ack) {
@@ -1098,7 +1120,7 @@ function GateConfirmModal({
           autoFocus
         />
         <label className="field-label" htmlFor="gate-note">
-          确认要点（用自己的话） <span className="required">*</span>
+          确认要点（可引用或概括标准答案） <span className="required">*</span>
         </label>
         <textarea
           id="gate-note"
@@ -1116,8 +1138,8 @@ function GateConfirmModal({
             onChange={(event) => setAck(event.target.checked)}
           />
           <span>
-            我理解：确认不等于点同意，而等于我能够用自己的话解释并愿意负责；
-            本次确认只记录在本地应用中，任何对外发布仍需另行逐字审核。
+            我理解：确认不等于点同意，而等于我已经阅读并理解相关说明 / AI
+            标准答案与依据，并愿意对本次确认负责；本次确认只记录在本地应用中，任何对外发布仍需另行逐字审核。
           </span>
         </label>
         {error && (

@@ -2,6 +2,6 @@ Thanks everyone — I haven't seen any objections or an existing PR, so I'll go 
 
 <!--
 Before posting:
-- Confirm the 24h check found no objections, no assignee, and no linked PR.
+- Confirm the 18-24h window check (at least 18h; normally by 24h) found no objections, no assignee, and no linked PR.
 - Human confirms scope, non-goals, test plan, and wording verbatim.
 -->

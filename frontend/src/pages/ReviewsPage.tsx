@@ -361,7 +361,7 @@ function RvConfirmModal({
       return;
     }
     if (note.trim().length < 4) {
-      setError("请用自己的话写下确认要点（至少 4 个字），而不是只点同意。");
+      setError("请写下本次确认的要点（至少 4 个字），而不是只点同意。");
       return;
     }
     if (!ack) {
@@ -439,7 +439,7 @@ function RvConfirmModal({
           autoFocus
         />
         <label className="field-label" htmlFor="rv-note">
-          确认要点（用自己的话） <span className="required">*</span>
+          确认要点 <span className="required">*</span>
         </label>
         <textarea
           id="rv-note"
@@ -457,7 +457,7 @@ function RvConfirmModal({
             onChange={(event) => setAck(event.target.checked)}
           />
           <span>
-            我理解：确认不等于点同意，而等于我能够用自己的话解释并愿意负责；
+            我理解：确认不等于点同意，而等于我已经阅读并理解相关材料与依据，并愿意对本次确认负责；
             本次确认只记录在本地应用中，任何 review 评论发布前仍需另行逐字审核并明确同意。
           </span>
         </label>

@@ -2523,6 +2523,15 @@
   color: #475467;
 }
 
+.handoff-card {
+  border-left: 3px solid #d97706;
+  background: #fffdf7;
+}
+
+.handoff-card .markdown {
+  font-size: 13px;
+}
+
 .stage-heading-pr {
   background: #f5f3ff;
   border-color: #ddd6fe;

@@ -11,6 +11,7 @@ const TOC = [
   { id: "red-lines", label: "四条红线", icon: "shield" },
   { id: "understanding", label: "理解验收", icon: "eye" },
   { id: "gates", label: "Issue 认领", icon: "flag" },
+  { id: "handoff", label: "Issue→PR 承接", icon: "arrowRight" },
   { id: "pr-flow", label: "自己的 PR", icon: "git" },
   { id: "rv-flow", label: "审核他人 PR", icon: "eye" },
   { id: "language", label: "语言规范", icon: "message" },
@@ -212,7 +213,7 @@ export function MethodologyPage() {
             <div className="card-eyebrow">Definition of Understanding</div>
             <h3>理解验收标准</h3>
             <p>
-              「确认」不等于点同意，而等于人能够用自己的话解释并愿意负责。未达到以下理解，不进入编码。
+              「确认」不等于点同意，而等于人已经阅读并理解 AI 给出的标准答案与依据、能提出自己的疑问，并愿意负责。未达到以下理解，不进入编码。
             </p>
           </div>
           <span className="section-count">{data.understanding.criteria.length} 项</span>
@@ -228,8 +229,9 @@ export function MethodologyPage() {
           </div>
           <div className="inline-note">
             <Icon name="info" size={16} />
-            人的复述记录在 <code>claims/&lt;issue&gt;/understanding/05-human-summary.md</code>；
-            AI 只能提示遗漏，不得代写核心内容。
+            AI 针对以上 7 个问题逐条给出标准答案（附依据，区分事实 / 推断 / 未验证），记录在{" "}
+            <code>claims/&lt;issue&gt;/understanding/05-ai-standard-answer.md</code>；
+            人完整阅读、核对依据、提出疑问并确认理解，<strong>不再要求撰写复述稿</strong>。
           </div>
         </div>
       </section>
@@ -312,6 +314,25 @@ export function MethodologyPage() {
           ))}
         </div>
       </section>
+
+      {data.handoff?.body && (
+        <section id="handoff" className="section-block">
+          <div className="section-heading">
+            <div>
+              <div className="card-eyebrow">Handoff · Issue → PR · 硬门槛</div>
+              <h3>{data.handoff.title}</h3>
+              <p>
+                从 issue 认领进入自己的 PR / 实现之前，必须先复现问题并留下可核对证据（可重跑的复现脚本或失败测试 + 真实输出 +
+                环境与 base commit）；只有静态分析、AI 推断或“看起来如此”不算复现。
+              </p>
+            </div>
+            <span className="section-count">复现是硬门槛</span>
+          </div>
+          <div className="card pr-flow-intro handoff-card">
+            <MarkdownView content={data.handoff.body} />
+          </div>
+        </section>
+      )}
 
       {data.pr_flow.available && (
         <section id="pr-flow" className="section-block">
@@ -545,7 +566,7 @@ export function MethodologyPage() {
           <div>
             <div className="card-eyebrow">Gate Ledger</div>
             <h3>确认记录表与当前状态</h3>
-            <p>每次人工确认都要记录确认人、时间、具体文本/哈希，以及人用自己的话确认的要点。</p>
+            <p>每次人工确认都要记录确认人、时间、具体文本/哈希，以及人确认的要点（可引用或概括 AI 标准答案，也欢迎用自己的话补充）。</p>
           </div>
         </div>
         <div className="two-col two-col-wide">

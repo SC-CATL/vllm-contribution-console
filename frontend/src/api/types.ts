@@ -91,6 +91,7 @@ export interface MethodologyData {
   gates: MethodologyGate[];
   pr_flow: PrFlowData;
   rv_flow: PrFlowData;
+  handoff: { title: string; body: string };
   language_section: string;
   language_guides: LanguageGuide[];
   checklist: ChecklistItem[];

@@ -97,12 +97,14 @@ def test_get_claim_builds_full_detail(synthetic_workspace: Path, tmp_path: Path)
     assert detail["provenance"][1]["external_writes"] is True
 
     docs = {doc["name"]: doc for doc in detail["understanding"]}
-    assert list(docs) == ["00-issue-brief.md", "05-human-summary.md", "06-filled.md"]
+    assert list(docs) == ["00-issue-brief.md", "05-ai-standard-answer.md", "06-filled.md"]
     assert docs["00-issue-brief.md"]["filled"] is True
     assert docs["00-issue-brief.md"]["human_required"] is False
     assert docs["00-issue-brief.md"]["title"] == "Issue 摘要"
-    assert docs["05-human-summary.md"]["filled"] is False
-    assert docs["05-human-summary.md"]["human_required"] is True
+    # The 05 document is the AI standard answer; it is flagged as requiring
+    # human reading/confirmation and is "filled" once placeholder comments are gone.
+    assert docs["05-ai-standard-answer.md"]["filled"] is False
+    assert docs["05-ai-standard-answer.md"]["human_required"] is True
     assert docs["06-filled.md"]["filled"] is True
 
     assert len(detail["comments"]) == 1

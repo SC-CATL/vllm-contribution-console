@@ -67,6 +67,7 @@ class MethodologyService:
                 "ledger_markdown": "",
                 "pr_flow": self._empty_flow(),
                 "rv_flow": self._empty_flow(),
+                "handoff": {"title": "", "body": ""},
             }
 
         title_match = re.search(r"(?m)^#\s+(.+?)\s*$", raw)
@@ -80,6 +81,7 @@ class MethodologyService:
         stages, gates = self._parse_stages_and_gates(raw)
         pr_flow = self._parse_track(raw, 9, "PR")
         rv_flow = self._parse_track(raw, 10, "RV")
+        handoff = self._parse_handoff(raw)
         language_guides, language_raw = self._parse_language(raw)
         checklist_raw = self._section(raw, r"^## 4\.\s*(.+)$")
         checklist = _parse_checkboxes(checklist_raw.get("body", ""))
@@ -106,6 +108,7 @@ class MethodologyService:
             "gates": gates,
             "pr_flow": pr_flow,
             "rv_flow": rv_flow,
+            "handoff": handoff,
             "language_section": language_raw,
             "language_guides": language_guides,
             "checklist": checklist,
@@ -212,6 +215,17 @@ class MethodologyService:
     @staticmethod
     def _empty_flow() -> dict[str, Any]:
         return {"available": False, "title": "", "intro": "", "stages": [], "gates": []}
+
+    @staticmethod
+    def _parse_handoff(raw: str) -> dict[str, str]:
+        """Parse the Issue -> PR handoff rule (reproduction is a hard gate)."""
+        match = re.search(
+            r"(?m)^###\s+(模块一\s*→\s*模块二\s*承接规则[：:].*?)\s*$", raw
+        )
+        if not match:
+            return {"title": "", "body": ""}
+        body = _block_until(raw, match.end(), _SUBHEADING_BOUNDARY)
+        return {"title": match.group(1).strip(), "body": body}
 
     def _parse_track(self, raw: str, section_number: int, prefix: str) -> dict[str, Any]:
         """Parse a standalone track section: ``### {prefix} 阶段 X`` + ``#### {prefix}-n``.

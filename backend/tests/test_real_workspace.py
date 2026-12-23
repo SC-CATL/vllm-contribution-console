@@ -68,7 +68,7 @@ def test_real_methodology_counts(real_client) -> None:
     pr0 = pr_flow["gates"][0]
     assert pr0["title"] == "PR 类型判断与重复性检查"
     assert pr0["stage"] == "P"
-    assert len(pr0["checkboxes"]) == 3
+    assert len(pr0["checkboxes"]) == 4
     assert all(box["checked"] is False for box in pr0["checkboxes"])
     pr13 = pr_flow["gates"][13]
     assert pr13["title"] == "合并/关闭后验证与复盘"
@@ -108,6 +108,20 @@ def test_real_methodology_counts(real_client) -> None:
         {g["id"] for g in rv_flow["gates"]}
     )
 
+    # Issue -> PR handoff rule: reproduction with evidence is a hard gate.
+    handoff = data["handoff"]
+    assert handoff["title"] == "模块一 → 模块二 承接规则：复现是硬门槛（Issue → PR）"
+    assert "必须先复现问题并留下可核对证据" in handoff["body"]
+    assert "静态分析" in handoff["body"] and "不算复现" in handoff["body"]
+    assert "复现脚本或失败测试" in handoff["body"]
+    assert "PR-7（PR 描述）" in handoff["body"]
+    assert "未经修饰的实际输出" in handoff["body"]
+    # The handoff rule block is rendered outside the Gate 0-14 bodies (gates may
+    # only reference it by name).
+    for gate in data["gates"]:
+        assert "复现要求（缺一不可）" not in gate["body"]
+        assert "未复现时怎么办" not in gate["body"]
+
 
 def test_real_claim_74917_matches_archive(real_client, real_workspace: Path) -> None:
     claim_dir = real_workspace / "claims" / "74917"
@@ -144,6 +158,13 @@ def test_real_claim_74917_matches_archive(real_client, real_workspace: Path) -> 
     )
     assert [doc["name"] for doc in body["understanding"]] == expected_docs
     assert len(body["understanding"]) == 9
+    std = next(
+        doc for doc in body["understanding"] if doc["name"] == "05-ai-standard-answer.md"
+    )
+    assert std["human_required"] is True
+    assert std["filled"] is True
+    assert "人工理解确认" in std["content"]
+    assert "05-human-summary.md" not in expected_docs
 
     provenance_lines = [
         line
@@ -204,6 +225,8 @@ def test_real_templates_and_security(real_client, real_workspace: Path) -> None:
     assert "pr-self-review-checklist.md" in files
     assert "review-round-notes.md" in files
     assert "pr-review-comment.en.md" in files
+    assert "understanding/05-ai-standard-answer.md" in files
+    assert "understanding/05-human-summary.md" not in files
 
     assert (
         real_client.get(
